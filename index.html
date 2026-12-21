@@ -476,6 +476,8 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 .switch.on::after{transform:translateX(16px)}
 .data-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .setup{display:flex;gap:16px;align-items:flex-start;margin-top:10px}
+.sem-row{display:flex;align-items:flex-end;gap:12px;margin-top:14px;flex-wrap:wrap}
+.sem-row .fld{width:200px}
 .qr{width:132px;height:132px;flex:none;border-radius:10px;background:#fff;padding:6px;box-shadow:0 0 0 1px var(--line)}
 .qr svg{width:100%;height:100%;display:block}
 @media (max-width:520px){.setup{flex-direction:column}}
@@ -917,7 +919,7 @@ const open=()=>S.tasks.filter(t=>!t.done&&!isEvent(t));
 // events: happen at a time, no checkbox; repeats are computed, not spawned
 function occursOn(t,d){
   if(!t.dueDate||d<t.dueDate||(t.skip&&t.skip.includes(d)))return false;
-  const r=t.recur;if(!r)return d===t.dueDate;const dd=fromIso(d);
+  const r=t.recur;if(!r)return d===t.dueDate;if(r.until&&d>r.until)return false;const dd=fromIso(d);
   switch(r.freq){case 'daily':return true;case 'weekdays':return dd.getDay()%6!==0;
     case 'weekly':return r.days&&r.days.length?r.days.includes(dd.getDay()):dd.getDay()===fromIso(t.dueDate).getDay();
     case 'biweekly':return dayDiff(d,t.dueDate)%14===0;case 'monthly':return dd.getDate()===fromIso(t.dueDate).getDate();default:return false}
@@ -945,13 +947,15 @@ function projections(from,to){
   for(const t of S.tasks){
     if(t.done||!t.recur||!t.dueDate||isEvent(t))continue;
     let d=t.dueDate;
-    for(let i=0;i<120;i++){d=nextDate(t.recur,d);if(d>to)break;if(d>=from)out.push({...t,ghost:true,src:t,dueDate:d,blocks:[]})}
+    for(let i=0;i<120;i++){d=nextDate(t.recur,d);if(d>to||(t.recur.until&&d>t.recur.until))break;if(d>=from)out.push({...t,ghost:true,src:t,dueDate:d,blocks:[]})}
   }
   return out;
 }
-function recurLabel(r){if(!r)return '';
+function recurLabel(r){if(!r)return '';return recurBase(r)+untilLabel(r)}
+function recurBase(r){
   if(r.freq==='weekly'&&r.days&&r.days.length){if(r.days.length===7)return 'Every day';return 'Every '+r.days.map(d=>DOW[d].slice(0,3)).join(', ')}
   return {daily:'Every day',weekdays:'Every weekday',weekly:'Every week',biweekly:'Every 2 weeks',monthly:'Every month'}[r.freq]||'Repeats'}
+function untilLabel(r){if(!r||!r.until)return '';const d=fromIso(r.until);return ` until ${shortDate(r.until)}${d.getFullYear()!==new Date().getFullYear()?', '+d.getFullYear():''}`}
 
 function passes(t){
   const q=ui.query.trim().toLowerCase();
@@ -1331,7 +1335,9 @@ function sampleTasks(){const titles=new Set(seed().tasks.map(t=>t.title));return
 function complete(t,quiet){
   t.done=true;t.completedAt=Date.now();
   let msg=`Completed “${t.title}”`;
-  if(t.recur&&t.dueDate){
+  const nd=t.recur&&t.dueDate?nextDue(t):null;
+  if(nd&&t.recur.until&&nd>t.recur.until)msg+='. That was the last one.';
+  else if(t.recur&&t.dueDate){
     const sp=blankTask({title:t.title,notes:t.notes,courseId:t.courseId,priority:t.priority,estimate:t.estimate,dueDate:nextDue(t),dueTime:t.dueTime,recur:JSON.parse(JSON.stringify(t.recur)),subtasks:t.subtasks.map(s=>({id:uid(),text:s.text,done:false}))});
     S.tasks.push(sp);t.spawnedId=sp.id;msg+=`. Next one is ${dayLabel(sp.dueDate)}.`;
   }
@@ -1405,7 +1411,11 @@ function parseQuick(raw){
     cut(/\s(daily|weekdays|weekly|biweekly|monthly)(?=\s)/i,m=>{const k=m[1].toLowerCase();r.recur=k==='weekly'?{freq:'weekly',days:[]}:{freq:k}});
   if(!cut(/\s(?:for\s+|~)?(\d+(?:\.\d+)?)\s?(?:h|hr|hrs|hour|hours)(?:\s?(\d+)\s?(?:m|min|mins|minutes))?(?=\s)/i,m=>{r.estimate=Math.round(parseFloat(m[1])*60)+(m[2]?+m[2]:0)}))
     cut(/\s(?:for\s+|~)?(\d+)\s?(?:m|min|mins|minutes)(?=\s)/i,m=>{r.estimate=+m[1]});
-  let time=null,date=null;
+  let time=null,date=null,until=null;
+  cut(new RegExp(`\\s(?:until|till|til|thru|through|ending)\\s+(end of (?:the )?semester|semester end|(${MON_RE})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?)(?=\\s)`,'i'),m=>{
+    if(/semester/i.test(m[1]))until=S.settings.semesterEnd||null;
+    else if(m[2]){const x=mkDate(MONS[m[2].slice(0,3).toLowerCase()],+m[3]);until=x&&iso(x)}
+    else{const x=mkDate(+m[4]-1,+m[5],m[6]?(m[6].length===2?2000+ +m[6]:+m[6]):null);until=x&&iso(x)}});
   if(!cut(/\s(?:at\s+|@\s?|by\s+)?(\d{1,2})(?::(\d{2}))?\s?(am|pm|a|p)(?=\s)/i,m=>{let h=+m[1]%12;if(/p/i.test(m[3]))h+=12;time=h*60+(+m[2]||0)}))
     if(!cut(/\s(?:at\s+|@\s?|by\s+)?([01]?\d|2[0-3]):([0-5]\d)(?=\s)/,m=>{time=+m[1]*60+ +m[2]}))
       cut(/\s(?:at\s+|by\s+)?(noon|midday|midnight|eod)(?=\s)/i,m=>{time=/noon|midday/i.test(m[1])?720:1439});
@@ -1427,6 +1437,7 @@ function parseQuick(raw){
   if(r.recur&&r.recur.freq==='weekly'&&!(r.recur.days&&r.recur.days.length)&&date)r.recur.days=[date.getDay()];
   if(date)r.dueDate=iso(date);
   if(time!=null)r.dueTime=min2hm(time);
+  if(r.recur&&until&&(!r.dueDate||until>=r.dueDate))r.recur.until=until;
   r.title=s.replace(/\s(?:due|by|at|on)\s*$/i,' ').replace(/\s+/g,' ').trim();
   const L=' '+raw.toLowerCase()+' ';
   const taskish=/\s(due|submit|turn in|finish|deadline|hw|homework|pset|problem set|assignment|essay|report|apply|email|read|review|grade|prelab|todo|to-do)\b/.test(L);
@@ -1453,7 +1464,7 @@ function quickPreview(p,ctx,kind){
 function openQuick(prefill=''){
   const ctx={courseId:ui.view==='courses'&&ui.courseId&&ui.courseId!=='none'?ui.courseId:null,defaultDate:ui.view==='today'&&!ui.query?todayIso():null};
   const el=openModal('quick',`<div class="modal qa" role="dialog" aria-label="Quick add"><div class="qa-row">${icon('plus')}<input id="qaIn" placeholder="Lab 5 due fri 11:59pm #18-349 !high 3h" autocomplete="off" spellcheck="false" aria-label="New task"></div><div class="qa-sugg" id="qaSugg"></div><div class="qa-prev" id="qaPrev"></div>
-    <div class="qa-foot"><span><code>#course</code> <code>!high</code> <code>3h</code> <code>fri 5pm</code> <code>every mon</code></span><span class="hide-sm">Click <b>To-do</b> or <b>Event</b> to switch</span></div></div>`);
+    <div class="qa-foot"><span><code>#course</code> <code>!high</code> <code>3h</code> <code>fri 5pm</code> <code>every mon</code> <code>until may 8</code></span><span class="hide-sm">Click <b>To-do</b> or <b>Event</b> to switch</span></div></div>`);
   const inp=$('#qaIn',el),prev=$('#qaPrev',el),sugg=$('#qaSugg',el);
   inp.value=prefill;let forced=null;
   prev.addEventListener('mousedown',e=>{if(e.target.closest('[data-qk]')){e.preventDefault();forced=((forced||parseQuick(inp.value).kind)==='event')?'task':'event';update();inp.focus()}});
@@ -1508,7 +1519,9 @@ function renderDrawer(){
   const sched=scheduledMin(t),ev=isEvent(t);
   const kindRow=`<div class="prop"><span class="pl">${icon(ev?'calendar':'subtasks')}Type</span><span class="pv"><span class="seg sm"><button data-act="dr-kind" data-k="task" class="${ev?'':'on'}">To-do</button><button data-act="dr-kind" data-k="event" class="${ev?'on':''}">Event</button></span></span></div>`;
   const courseRow=`<div class="prop"><span class="pl">${icon('book')}Course</span><span class="pv sel-wrap"><i class="cdot" style="--c:${c.color}"></i><select data-f="courseId" aria-label="Course"><option value="">No course</option>${courseOpts}</select></span></div>`;
-  const repeatRow=`<div class="prop"><span class="pl">${icon('repeat')}Repeat</span><span class="pv"><select data-f="recur" aria-label="Repeat"><option value="">Does not repeat</option>${[['daily','Every day'],['weekdays','Every weekday'],['weekly','Weekly on…'],['biweekly','Every 2 weeks'],['monthly','Every month']].map(([v,l])=>`<option value="${v}" ${recurV===v?'selected':''}>${l}</option>`).join('')}</select>${days}</span></div>`;
+  const sem=S.settings.semesterEnd&&S.settings.semesterEnd>=(t.dueDate||todayIso())?S.settings.semesterEnd:'';
+  const endsRow=t.recur?`<div class="prop"><span class="pl">${icon('flag')}Ends</span><span class="pv"><input type="date" data-f="until" value="${t.recur.until||''}" min="${t.dueDate||''}" aria-label="Last date it repeats">${t.recur.until?`<button class="mini" data-act="dr-until" data-v="">Never</button>`:`<span class="mini" style="cursor:default">Never</span>`}${sem&&t.recur.until!==sem?`<button class="mini" data-act="dr-until" data-v="${sem}">End of semester</button>`:''}</span></div>`:'';
+  const repeatRow=`<div class="prop"><span class="pl">${icon('repeat')}Repeat</span><span class="pv"><select data-f="recur" aria-label="Repeat"><option value="">Does not repeat</option>${[['daily','Every day'],['weekdays','Every weekday'],['weekly','Weekly on…'],['biweekly','Every 2 weeks'],['monthly','Every month']].map(([v,l])=>`<option value="${v}" ${recurV===v?'selected':''}>${l}</option>`).join('')}</select>${days}</span></div>${endsRow}`;
   const delRow=`<div class="dr-del"><button class="btn sm danger" data-act="dr-delete">${icon('trash')}Delete ${ev?(t.recur?'event and all repeats':'event'):(t.recur?'task and its repeats':'task')}</button></div>`;
   if(ev){
     const skips=(t.skip||[]).filter(d=>d>=isoAdd(todayIso(),-1)).sort();
@@ -1563,7 +1576,8 @@ drawer.addEventListener('change',e=>{
   else if(f==='dueDate'){if(isEvent(t)&&!el.value){el.value=t.dueDate;return}t.dueDate=el.value||null;if(!t.dueDate){t.dueTime='';t.recur=null}}
   else if(f==='dueTime'){t.dueTime=el.value||'';if(t.dueTime&&!t.dueDate)t.dueDate=todayIso()}
   else if(f==='estimate'){const v=parseDurInput(el.value);if(v==null){el.value=fmtDur(t.estimate);toast('Times look like 45m, 2h or 1h 30m');return}t.estimate=isEvent(t)?(v||60):v}
-  else if(f==='recur'){const v=el.value;if(!v)t.recur=null;else{if(!t.dueDate)t.dueDate=todayIso();t.recur={freq:v};if(v==='weekly')t.recur.days=[fromIso(t.dueDate).getDay()]}}
+  else if(f==='recur'){const v=el.value,old=t.recur;if(!v)t.recur=null;else{if(!t.dueDate)t.dueDate=todayIso();t.recur={freq:v};if(v==='weekly')t.recur.days=[fromIso(t.dueDate).getDay()];if(old&&old.until)t.recur.until=old.until}}
+  else if(f==='until'){if(!t.recur)return;const v=el.value;if(v&&t.dueDate&&v<t.dueDate){el.value=t.recur.until||'';toast('It can’t stop repeating before it starts.');return}if(v)t.recur.until=v;else delete t.recur.until}
   else return;
   save();renderDrawer();renderView();renderSide();
 });
@@ -1631,7 +1645,9 @@ function renderSettings(){
   const hourOpt=(v,from,to,step=60)=>{let o='';for(let m=from;m<=to;m+=step)o+=`<option value="${m}" ${m===v?'selected':''}>${m===1440?'Midnight':fmtClock(m)}</option>`;return o};
   b.innerHTML=`<section><h3>Appearance</h3><div class="seg">${['light','dark','system'].map(m=>`<button data-act="set-theme" data-v="${m}" class="${st.theme===m?'on':''}">${cap1(m)}</button>`).join('')}</div></section>
   <section id="sec-courses"><h3>Courses and categories</h3>${S.courses.map(c=>`<div class="ce-row"><button class="ce-sw" style="--c:${c.color}" data-act="ce-color" data-id="${c.id}" aria-label="Change color for ${esc(c.name)}"></button><input class="ce-name" data-cname="${c.id}" value="${esc(c.name)}" aria-label="Course name"><span class="ce-n">${plural(S.tasks.filter(t=>t.courseId===c.id).length,'task')}</span><button class="btn icon ghost" data-act="ce-del" data-id="${c.id}" aria-label="Delete ${esc(c.name)}">${icon('trash')}</button></div>${ui.colorFor===c.id?`<div class="ce-pal">${PALETTE.map(p=>`<button style="--c:${p}" class="${p.toLowerCase()===c.color.toLowerCase()?'on':''}" data-act="ce-pick" data-id="${c.id}" data-v="${p}" aria-label="Color ${p}"></button>`).join('')}<label class="ce-custom">Custom<input type="color" data-ccolor="${c.id}" value="${c.color}"></label></div>`:''}`).join('')}<button class="btn sm" style="margin-top:8px" data-act="ce-add">${icon('plus')}Add course</button></section>
-  <section id="sec-day"><h3>Your day</h3><div class="row3"><label class="fld">Day starts<select data-set="dayStart">${hourOpt(st.dayStart,300,780)}</select></label><label class="fld">Day ends<select data-set="dayEnd">${hourOpt(st.dayEnd,960,1440)}</select></label><label class="fld">Daily capacity<select data-set="capacity">${[2,3,4,5,6,7,8,9,10,12].map(h=>`<option value="${h*60}" ${st.capacity===h*60?'selected':''}>${h} hours</option>`).join('')}</select></label></div><p class="hint">Plan my day only suggests work sessions inside these hours. Days with more estimated work than your capacity are flagged in red.</p></section>
+  <section id="sec-day"><h3>Your day</h3><div class="row3"><label class="fld">Day starts<select data-set="dayStart">${hourOpt(st.dayStart,300,780)}</select></label><label class="fld">Day ends<select data-set="dayEnd">${hourOpt(st.dayEnd,960,1440)}</select></label><label class="fld">Daily capacity<select data-set="capacity">${[2,3,4,5,6,7,8,9,10,12].map(h=>`<option value="${h*60}" ${st.capacity===h*60?'selected':''}>${h} hours</option>`).join('')}</select></label></div><p class="hint">Plan my day only suggests work sessions inside these hours. Days with more estimated work than your capacity are flagged in red.</p>
+  ${(()=>{const end=st.semesterEnd||'',n=end?S.tasks.filter(t=>t.recur&&!t.done&&!t.recur.until&&t.dueDate&&t.dueDate<=end).length:0;
+    return `<div class="sem-row"><label class="fld">Semester ends<input type="date" class="txt" data-setd="semesterEnd" value="${end}"></label>${n?`<button class="btn sm" data-act="sem-apply">${icon('repeat')}Stop ${plural(n,'repeat')} then</button>`:''}</div><p class="hint">Gives repeating items a one-tap “End of semester” option. Type “until end of semester” in quick add to use it too.</p>`})()}</section>
   <section id="sec-notify"><h3>Notifications</h3><div class="switch-row"><span>Deadline reminders<small>${permText}</small></span><button class="switch ${st.notify&&perm==='granted'?'on':''}" data-act="toggle-notify" role="switch" aria-checked="${st.notify}" aria-label="Deadline reminders"></button></div><div class="lead-row">Remind me<select class="inline-sel" data-set="lead">${[[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[180,'3 hours'],[1440,'1 day']].map(([v,l])=>`<option value="${v}" ${st.lead===v?'selected':''}>${l}</option>`).join('')}</select>before a deadline, and when a work session starts.</div><p class="hint">Reminders fire while Duly is open in a tab.</p></section>
   <section id="sec-gcal"><h3>Google Calendar</h3><div id="gcBody">${gcSectionHTML()}</div></section>${(setTimeout(drawSetupQR,0),'')}
   <section id="sec-data"><h3>Data</h3><div class="data-btns"><button class="btn" data-act="import-ics">${icon('upload')}Import calendar (.ics)</button><button class="btn" data-act="export-json">${icon('download')}Export backup</button><button class="btn" data-act="import-json">${icon('upload')}Restore backup</button></div><p class="hint">For Canvas, open Calendar, choose Calendar Feed, download the .ics file and import it here. ${dvOn()?'Everything is also saved to your Google Drive, so your devices stay in step.':'Everything is saved in this browser only, so export a backup now and then. Connect Google to sync your devices.'}</p><div class="data-btns">${(()=>{const n=sampleTasks().length;return n?`<button class="btn sm" data-act="clear-sample">Clear ${plural(n,'sample task')}</button>`:''})()}<button class="btn sm" data-act="reset-sample">Replace with sample data</button><button class="btn sm danger" data-act="wipe">Erase everything</button></div></section>`;
@@ -1863,6 +1879,10 @@ document.addEventListener('click',e=>{
     case 'dr-close':closeDrawer();break;
     case 'dr-delete':delTask(ui.editing);break;
     case 'dr-toggle':{const t=find(ui.editing);if(!t)break;if(t.done)uncomplete(t);else complete(t);save();render();renderDrawer();break}
+    case 'dr-until':{const t=find(ui.editing);if(!t||!t.recur)break;if(a.dataset.v)t.recur.until=a.dataset.v;else delete t.recur.until;save();renderDrawer();render();break}
+    case 'sem-apply':{const end=S.settings.semesterEnd;if(!end)break;const list=S.tasks.filter(t=>t.recur&&!t.done&&!t.recur.until&&t.dueDate&&t.dueDate<=end);if(!list.length)break;
+      if(!confirm(`Stop ${plural(list.length,'repeating item')} after ${shortDate(end)}? Items that already have an end date aren’t changed.`))break;
+      list.forEach(t=>t.recur.until=end);save();render();renderSettings();toast(`${plural(list.length,'repeat')} now end ${shortDate(end)}`,'Undo',()=>{list.forEach(t=>delete t.recur.until);save();render();renderSettings()});break}
     case 'dr-clear-due':{const t=find(ui.editing);t.dueDate=null;t.dueTime='';t.recur=null;save();renderDrawer();render();break}
     case 'dr-prio':{const t=find(ui.editing);t.priority=+a.dataset.p;save();renderDrawer();renderView();break}
     case 'dr-est':{const t=find(ui.editing);const m=+a.dataset.m;t.estimate=isEvent(t)?m:(t.estimate===m?0:m);save();renderDrawer();renderView();renderSide();break}
@@ -1918,6 +1938,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.gc==='clientId'){gcfg().clientId=el.value.trim();save(true)}
   if(el.dataset.ics!=null){icsPending[+el.dataset.ics].sel=el.checked;const b=$('#icsGo');if(b)b.textContent=`Import ${icsPending.filter(x=>x.sel).length} tasks`}
   if(el.dataset.cname){const c=courseById(el.dataset.cname);if(c){c.name=el.value.trim()||c.name;save();render();renderDrawer()}}
+  if(el.dataset.setd){S.settings[el.dataset.setd]=el.value||'';save();render();renderSettings()}
   if(el.dataset.set){S.settings[el.dataset.set]=+el.value;if(S.settings.dayEnd<=S.settings.dayStart+60)S.settings.dayEnd=Math.min(1440,S.settings.dayStart+480);save();render()}
 });
 document.addEventListener('input',e=>{
@@ -2394,7 +2415,9 @@ function gcDesired(){
       if(t.location)body.location=t.location;
       if(sp.start!=null){body.start={dateTime:ldt(d0,sp.start),timeZone:zone};body.end={dateTime:ldt(d0,sp.start+len),timeZone:zone}}
       else{body.start={date:d0};body.end={date:isoAdd(d0,1)}}
-      if(t.recur){const rec=[rrule(t.recur)].filter(Boolean);const sk=(t.skip||[]).filter(d=>d>=t.dueDate);
+      if(t.recur){let rr=rrule(t.recur);
+        if(rr&&t.recur.until){if(sp.start!=null){const u=fromIso(t.recur.until);u.setHours(23,59,59);rr+=';UNTIL='+u.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')}else rr+=';UNTIL='+t.recur.until.replace(/-/g,'')}
+        const rec=[rr].filter(Boolean);const sk=(t.skip||[]).filter(d=>d>=t.dueDate);
         if(sk.length)rec.push(sp.start!=null?`EXDATE;TZID=${zone}:${sk.map(d=>d.replace(/-/g,'')+'T'+min2hm(sp.start).replace(':','')+'00').join(',')}`:`EXDATE;VALUE=DATE:${sk.map(d=>d.replace(/-/g,'')).join(',')}`);
         body.recurrence=rec}
       out[gcId(key)]={key,kind:'event',taskId:t.id,sig:`${t.dueDate}|${sp.start}|${len}`,body};
