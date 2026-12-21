@@ -1,6 +1,6 @@
 // Duly offline support. The page itself is fetched fresh whenever you're online,
 // so refreshing always gets the latest version; the cache is only a fallback.
-const CACHE = 'duly-v1';
+const CACHE = 'duly-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -16,8 +16,14 @@ self.addEventListener('fetch', e => {
   if (/(^|\.)googleapis\.com$|accounts\.google\.com$/.test(url.hostname) && !/fonts\.googleapis\.com$/.test(url.hostname)) return;
   if (req.mode === 'navigate' || (url.origin === location.origin && /\/(index\.html)?$/.test(url.pathname))) {
     // network first for the app itself
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r })
-      .catch(() => caches.match('./index.html')));
+    // network first for the app itself, but never wait more than 3 seconds on a weak signal
+    const net = fetch(req).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)) } return r });
+    e.waitUntil(net.catch(() => {}));
+    e.respondWith(new Promise(resolve => {
+      let done = false; const finish = r => { if (!done && r) { done = true; resolve(r) } };
+      const timer = setTimeout(() => caches.match('./index.html').then(finish), 3000);
+      net.then(r => { clearTimeout(timer); finish(r) }).catch(() => { clearTimeout(timer); caches.match('./index.html').then(c => finish(c || Response.error())) });
+    }));
     return;
   }
   if (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname) || url.hostname === 'cdn.jsdelivr.net') {
