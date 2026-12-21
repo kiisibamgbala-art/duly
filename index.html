@@ -1500,7 +1500,7 @@ function delTask(id){
   // fade the row out first; the rows below then slide up into the gap
   const rows=reduceMotion()?[]:$$('#view .task,#view .evt-row').filter(r=>r.dataset.id===id&&!r.classList.contains('swiping'));
   if(rows.length&&!rows.some(r=>r.classList.contains('leaving'))){rows.forEach(r=>r.classList.add('leaving'));setTimeout(()=>delTask(id),170);return}
-  const[t]=S.tasks.splice(i,1);
+  const[t]=S.tasks.splice(i,1);cvForget(t);
   if(ui.editing===id)closeDrawer(true);
   save();render();
   toast(`Deleted “${t.title||'Untitled'}”${t.recur?' and its repeats':''}`,'Undo',()=>{S.tasks.splice(i,0,t);save();render()});
@@ -2814,6 +2814,12 @@ async function gcPush(){
   const R={};for(const ev of remote)R[ev.id]=ev;
   // 1. bring back work sessions and events that were moved or deleted in Google
   const goneEv=[];
+  for(const ev of remote){                                          // one day of a repeating event deleted in Google
+    if(ev.status!=='cancelled'||!ev.recurringEventId||!ev.originalStartTime)continue;
+    const p=g.pushed[ev.recurringEventId];if(!p||p.kind!=='event')continue;const t=find(p.taskId);if(!t||!t.recur)continue;
+    const o=ev.originalStartTime,d=o.date||iso(new Date(o.dateTime));
+    if(!(t.skip||[]).includes(d)){(t.skip=t.skip||[]).push(d);t.skip.sort();changed=true}
+  }
   for(const[id,p]of Object.entries(g.pushed)){
     if(p.kind==='event'){
       const t=find(p.taskId);if(!t||!isEvent(t))continue;
@@ -2954,6 +2960,11 @@ function cvSimilar(a,b){a=cvNorm(a);b=cvNorm(b);if(!a||!b)return false;if(a.incl
 // bring linked to-dos up to date, link look-alikes, auto-add where you asked; returns true if anything changed
 function cvApply(){
   const g=gcfg(),c=cvCfg(),T=todayIso(),list=g.cvItems||[],seen=new Set(list.map(i=>i.uid)),notes=[];let changed=false;
+  // anything that was linked last time but has no to-do now was deleted on purpose: don't offer or add it again
+  const linkedNow=new Set(S.tasks.filter(t=>t.canvas).map(t=>t.canvas.uid));
+  c.ignored=c.ignored.filter(u=>!linkedNow.has(u));                // brought back with Undo: keep following it
+  for(const u of g.cvLinked||[])if(!linkedNow.has(u)&&!c.ignored.includes(u)){c.ignored.push(u);changed=true}
+  g.cvLinked=[...linkedNow];
   for(const it of list){
     if(c.ignored.includes(it.uid))continue;
     let t=S.tasks.find(x=>x.canvas&&x.canvas.uid===it.uid);
@@ -2975,6 +2986,7 @@ function cvApply(){
     if(c.auto[it.code]&&cc.id&&!cc.guess){cvAdd(it,cc.id,true);changed=true}
   }
   for(const t of S.tasks)if(t.canvas&&!t.done&&!t.canvas.gone&&!seen.has(t.canvas.uid)&&t.canvas.date>=T&&t.canvas.date<=isoAdd(T,140)){t.canvas.gone=true;changed=true;notes.push(`“${t.title}” is no longer on Canvas`)}
+  g.cvLinked=S.tasks.filter(t=>t.canvas).map(t=>t.canvas.uid);
   if(notes.length)toast(notes.length===1?`Canvas: ${notes[0]}.`:`Canvas changed ${notes.length} things: ${notes.slice(0,2).join('; ')}${notes.length>2?'…':''}`,null,null,7000);
   return changed;
 }
@@ -2982,6 +2994,7 @@ function cvInbox(){
   if(!cvOn())return [];const c=cvCfg(),T=todayIso(),linked=new Set(S.tasks.filter(t=>t.canvas).map(t=>t.canvas.uid));
   return (gcfg().cvItems||[]).filter(it=>{if(it.date<T||c.ignored.includes(it.uid)||linked.has(it.uid))return false;const cc=cvCourse(it.code);return !cc.skip&&!(cc.id&&!cc.guess&&course(cc.id).hidden)}).sort((a,b)=>(a.date+(a.time??1440)).localeCompare(b.date+(b.time??1440)));
 }
+function cvForget(t){if(t&&t.canvas&&S.settings.canvas){const c=cvCfg();if(!c.ignored.includes(t.canvas.uid))c.ignored.push(t.canvas.uid)}}
 function cvAdd(it,courseId,quiet){
   const c=cvCfg();
   if(!courseId){const cc=cvCourse(it.code);courseId=cc.id;
@@ -3063,7 +3076,7 @@ async function gtSync(){
     const sub=isSub?t.subtasks.find(x=>x.id===sid):null;if(isSub&&!sub)continue;
     const r=RT[m.gid];
     if(!r||r.deleted){
-      const localHash=isSub?gtHash(gtSubBody(sub),m.list):gtHash(gtBody(t),(g.tlists[gtListKey(t)]||{}).id);
+      const localHash=isSub?gtHash(gtSubBody(sub),m.list):gtHash(gtBody(t),gtAtHome(t,RL)?t.gtHome:(g.tlists[gtListKey(t)]||{}).id);
       delete g.tmap[key];
       if(localHash!==m.hash)continue;                         // edited here since: put it back
       if(isSub)t.subtasks=t.subtasks.filter(x=>x!==sub);else{S.tasks=S.tasks.filter(x=>x!==t);removed.push(t)}
