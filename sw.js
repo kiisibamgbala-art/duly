@@ -1,6 +1,6 @@
 // Duly offline support. The page itself is fetched fresh whenever you're online,
 // so refreshing always gets the latest version; the cache is only a fallback.
-const CACHE = 'duly-v2';
+const CACHE = 'duly-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
