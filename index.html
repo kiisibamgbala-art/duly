@@ -680,6 +680,30 @@ select:not([multiple]){-webkit-appearance:none;appearance:none;background-image:
 .ddm small,.tlist small{color:var(--ink3);font-weight:400}
 .ddm .sep{height:1px;background:var(--line);margin:4px 6px}
 
+/* Canvas */
+.cv-box{border:1px solid var(--line);border-radius:12px;padding:12px 14px 6px;margin:0 0 22px;background:var(--panel)}
+.cv-h{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.cv-h h2{font-size:15px;font-weight:600;margin:0;letter-spacing:-.01em}
+.cv-h .count{font-size:12.5px;color:var(--ink3);font-weight:500}
+.cv-h .sp{flex:1}
+.cv-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.cv-row:first-of-type{border-top:0}
+.cv-t{font-size:14px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-m{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12.5px;color:var(--ink3);margin-top:2px}
+.cv-m .od{color:var(--danger)}
+.cv-m select{height:24px;font-size:12.5px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink2);padding-left:6px;background-position:right 5px center}
+.cv-tag{font-size:11px;font-weight:600;color:var(--ink2);background:var(--side);border-radius:4px;padding:1px 6px}
+.cv-act{display:flex;gap:4px}
+.cv-more{display:block;width:100%;text-align:center;font-size:12.5px;color:var(--ink3);padding:8px 0 6px;border-top:1px solid var(--line)}
+.cv-more:hover{color:var(--ink)}
+.cv-flag{font-size:11.5px;font-weight:600;color:var(--warn,#b7791f)}
+.cv-steps{margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.55;color:var(--ink2)}
+.cv-steps li{margin-bottom:10px}
+.cv-map{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px 12px;align-items:center;margin-top:8px;font-size:13.5px}
+.cv-map .code{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-map small{display:block;color:var(--ink3);font-weight:400}
+.cv-map label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2);white-space:nowrap}
+
 /* mobile tab bar */
 .tabbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:35;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));grid-template-columns:repeat(5,1fr);align-items:center}
 .tabbar button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:500;color:var(--ink3);padding:4px 0}
@@ -1196,7 +1220,7 @@ function viewToday(){
   const main=empty?emptyHTML(doneToday.length?'All done for today':'Nothing due today',doneToday.length?'Everything due today is checked off. Look ahead in Upcoming or plan a work session below.':'Enjoy the breathing room, or get ahead on something from Upcoming.',`<button class="btn" data-act="nav" data-view="upcoming">${icon('upcoming')}See upcoming</button>`)
     :group('Overdue',overdue,{cls:'od',dueMode:'full'},`<button class="lnk" data-act="resched-overdue">Move all to today</button>`)+group('Schedule',[],{events:evs},'<span>Events</span>')+group('Due today',todays,{dueMode:'time'},`<span>${work?fmtDur(todays.reduce((a,t)=>a+(t.estimate||0),0))+' estimated':''}</span>`);
   return `<div class="wrap wide"><div class="ph"><div class="th-date"><h1>${DOW[d.getDay()]}</h1><span>${MON[d.getMonth()]} ${d.getDate()}</span></div><p class="sub">${sub}</p>${dayMeter()}</div>
-    <div class="today-grid"><div>${main}${doneToday.length?group('Completed today',doneToday,{doneTime:true}):''}</div><aside>${planHTML()}</aside></div></div>`;
+    <div class="today-grid"><div>${canvasInboxHTML()}${main}${doneToday.length?group('Completed today',doneToday,{doneTime:true}):''}</div><aside>${planHTML()}</aside></div></div>`;
 }
 
 function wlChart(start,n=7){
@@ -1738,6 +1762,8 @@ function crSave(more){
 /* =========================================================
    Task editor drawer
    ========================================================= */
+function canvasDrawerNote(t){if(!t||!t.canvas)return '';
+  return `<div class="note" style="margin:0 0 12px;display:flex;align-items:center;gap:10px">${t.canvas.gone?'<span class="cv-flag">No longer on Canvas.</span>':'<span>From Canvas.</span>'}${t.canvas.link?`<a href="${esc(t.canvas.link)}" target="_blank" rel="noopener">Open in Canvas</a>`:''}</div>`}
 function openEditor(id){const fresh=!ui.editing;ui.editing=id;renderDrawer();if(fresh)requestAnimationFrame(()=>{const tt=$('.dr-title');if(tt&&!find(id)?.title)tt.focus()})}
 function closeDrawer(silent){
   const t=find(ui.editing);
@@ -1793,7 +1819,7 @@ function renderDrawer(){
       <div class="prop"><span class="pl">${icon('clock')}Estimate</span><span class="pv"><span class="seg sm">${[30,60,120,180].map(m=>`<button data-act="dr-est" data-m="${m}" class="${t.estimate===m?'on':''}">${fmtDur(m)}</button>`).join('')}</span><input class="est-in" data-f="estimate" value="${fmtDur(t.estimate)}" placeholder="Custom" aria-label="Custom estimate"></span></div>
       ${repeatRow}
     </div>
-    <section class="dr-sec"><h4>Subtasks${t.subtasks.length?`<span>${subDone}/${t.subtasks.length}</span>`:''}</h4>${t.subtasks.length?`<div class="subbar" style="--c:${c.color}"><i style="width:${subDone/t.subtasks.length*100}%"></i></div>`:''}<div class="subs">${subs}</div><div class="sub-add">${icon('plus')}<input data-f="sub-new" placeholder="Add a subtask" aria-label="Add a subtask"></div></section>
+    ${canvasDrawerNote(t)}<section class="dr-sec"><h4>Subtasks${t.subtasks.length?`<span>${subDone}/${t.subtasks.length}</span>`:''}</h4>${t.subtasks.length?`<div class="subbar" style="--c:${c.color}"><i style="width:${subDone/t.subtasks.length*100}%"></i></div>`:''}<div class="subs">${subs}</div><div class="sub-add">${icon('plus')}<input data-f="sub-new" placeholder="Add a subtask" aria-label="Add a subtask"></div></section>
     <section class="dr-sec"><h4>Notes</h4><textarea class="dr-notes" data-f="notes" placeholder="Links, rubric details, room numbers" aria-label="Notes">${esc(t.notes)}</textarea></section>
     <section class="dr-sec"><h4>Work sessions${t.estimate||sched?`<span>${fmtDur(sched)||'0m'} of ${fmtDur(t.estimate)||'no estimate'} planned</span>`:''}</h4>${blocks||'<p class="quiet" style="padding:0">No time set aside yet.</p>'}${t.done?'':`<button class="btn sm" data-act="dr-schedule">${icon('calendar')}Schedule in calendar</button>`}</section>
     ${delRow}
@@ -1890,7 +1916,7 @@ function renderSettings(){
   ${(()=>{const end=st.semesterEnd||'',n=end?S.tasks.filter(t=>t.recur&&!t.done&&!t.recur.until&&t.dueDate&&t.dueDate<=end).length:0;
     return `<div class="sem-row"><label class="fld">Semester ends<input type="date" class="txt" data-setd="semesterEnd" value="${end}"></label>${n?`<button class="btn sm" data-act="sem-apply">${icon('repeat')}Stop ${plural(n,'repeat')} then</button>`:''}</div><p class="hint">Gives repeating items a one-tap “End of semester” option. Type “until end of semester” in quick add to use it too.</p>`})()}</section>
   <section id="sec-notify"><h3>Notifications</h3><div class="switch-row"><span>Deadline reminders<small>${permText}</small></span><button class="switch ${st.notify&&perm==='granted'?'on':''}" data-act="toggle-notify" role="switch" aria-checked="${st.notify}" aria-label="Deadline reminders"></button></div><div class="lead-row">Remind me<select class="inline-sel" data-set="lead">${[[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[180,'3 hours'],[1440,'1 day']].map(([v,l])=>`<option value="${v}" ${st.lead===v?'selected':''}>${l}</option>`).join('')}</select>before a deadline, and when a work session starts.</div><p class="hint">Reminders fire while Duly is open in a tab.</p></section>
-  <section id="sec-gcal"><h3>Google Calendar</h3><div id="gcBody">${gcSectionHTML()}</div></section>${(setTimeout(drawSetupQR,0),'')}
+  <section id="sec-gcal"><h3>Google Calendar</h3><div id="gcBody">${gcSectionHTML()}</div></section><section id="sec-canvas"><h3>Canvas</h3><div id="cvBody">${canvasSectionHTML()}</div></section>${(setTimeout(drawSetupQR,0),'')}
   <section id="sec-data"><h3>Data</h3><div class="data-btns"><button class="btn" data-act="import-ics">${icon('upload')}Import calendar (.ics)</button><button class="btn" data-act="export-json">${icon('download')}Export backup</button><button class="btn" data-act="import-json">${icon('upload')}Restore backup</button></div><p class="hint">For Canvas, open Calendar, choose Calendar Feed, download the .ics file and import it here. ${dvOn()?'Everything is also saved to your Google Drive, so your devices stay in step.':'Everything is saved in this browser only, so export a backup now and then. Connect Google to sync your devices.'}</p><div class="data-btns">${(()=>{const n=sampleTasks().length;return n?`<button class="btn sm" data-act="clear-sample">Clear ${plural(n,'sample task')}</button>`:''})()}<button class="btn sm" data-act="reset-sample">Replace with sample data</button><button class="btn sm danger" data-act="wipe">Erase everything</button></div></section>`;
 }
 function openShortcuts(){
@@ -2179,6 +2205,16 @@ document.addEventListener('click',e=>{
       if(ui.editing&&ids.has(ui.editing)){ui.editing=null;renderDrawer()}
       save(true);render();renderSettings();gcSoon(200);toast(`Removed ${plural(list.length,'sample task')}`);break}
     case 'gc-connect':gcConnect();break;
+    case 'cv-add':{const it=cvInbox().find(i=>i.uid===a.dataset.uid);if(!it)break;const t=cvAdd(it);save();render();
+      toast(`Added “${t.title}”${t.kind==='event'?'':`, about ${fmtDur(t.estimate)}`}`,'Undo',()=>{S.tasks=S.tasks.filter(x=>x!==t);save();render()});break}
+    case 'cv-addall':{const list=cvInbox();const added=list.map(it=>cvAdd(it,null,true));save();render();
+      toast(`Added ${plural(added.length,'item')} from Canvas`,'Undo',()=>{S.tasks=S.tasks.filter(x=>!added.includes(x));save();render()});break}
+    case 'cv-ignore':{const c=cvCfg(),u=a.dataset.uid;c.ignored.push(u);save();render();toast('Ignored. It won’t show again.','Undo',()=>{c.ignored=c.ignored.filter(x=>x!==u);save();render()});break}
+    case 'cv-all':ui.cvAll=!ui.cvAll;renderView();break;
+    case 'cv-subscribe':{const f=cvCfg().feed;if(f)window.open('https://calendar.google.com/calendar/r?cid='+encodeURIComponent(f.replace(/^https:/,'webcal:')),'_blank','noopener');break}
+    case 'cv-use':{cvCfg().calId=a.dataset.id;const g=gcfg();g.readCals=(g.readCals||[]).filter(x=>x!==a.dataset.id);save();gcRenderSection();gcSync();break}
+    case 'cv-off':{if(!confirm('Stop reading Canvas? Assignments you already added stay.'))break;const c=cvCfg();c.calId='';gcfg().cvItems=[];save();gcRenderSection();render();break}
+    case 'cv-unignore':cvCfg().ignored=[];save();gcRenderSection();render();break;
     case 'gc-sync':if(gc.status==='reauth'||!gcHasToken())gcConnect();else gcSync();break;
     case 'gc-status':if(gc.status==='reauth'||!gcHasToken()||gc.needTasks||gc.needDrive)gcConnect();else if(gc.status==='error'){openSettings('gcal')}else gcSync();break;
     case 'gc-tasks':{const g=gcfg();g.pushTasks=!g.pushTasks;if(!g.pushTasks)gc.needTasks=false;save(true);gcRenderSection();renderSide();gcSync();break}
@@ -2187,8 +2223,17 @@ document.addEventListener('click',e=>{
     case 'dv-copy':navigator.clipboard?.writeText(a.dataset.link).then(()=>toast('Copied the setup link. Open it on your phone.'),()=>toast('Couldn’t copy. Long-press the code instead.'));break;
   }
 });
+document.addEventListener('input',e=>{const el=e.target;if(el.dataset&&el.dataset.cvfeed!=null){cvCfg().feed=el.value.trim();save(true);const b=$('[data-act=cv-subscribe]');if(b){const ok=/^https:\/\/[^/]+\/feeds\/calendars\/[^/]+\.ics/i.test(cvCfg().feed);b.disabled=!ok;b.classList.toggle('primary',ok)}}});
 document.addEventListener('change',e=>{
   const el=e.target;
+  if(el.dataset.cvfeed!=null){cvCfg().feed=el.value.trim();save();const b=$('[data-act=cv-subscribe]');if(b){const ok=/^https:\/\/[^/]+\/feeds\/calendars\/[^/]+\.ics/i.test(cvCfg().feed);b.disabled=!ok;b.classList.toggle('primary',ok)}return}
+  if(el.dataset.cvcal!=null){if(!el.value)return;cvCfg().calId=el.value;const g=gcfg();g.readCals=(g.readCals||[]).filter(x=>x!==el.value);save();gcRenderSection();gcSync();return}
+  if(el.dataset.cvcourse!=null){const c=cvCfg(),code=el.dataset.cvcourse;
+    if(el.value==='skip')c.map[code]='skip';else if(el.value)c.map[code]=el.value;else delete c.map[code];
+    if(cvApply());save();render();gcRenderSection();return}
+  if(el.dataset.cvauto!=null){const c=cvCfg(),code=el.dataset.cvauto;c.auto[code]=el.checked;
+    if(el.checked){const cc=cvCourse(code);if(cc.id&&!c.map[code])c.map[code]=cc.id;if(!cc.id&&cc.newName){const nc={id:uid(),name:cc.newName,color:nextColor()};S.courses.push(nc);c.map[code]=nc.id}cvApply()}
+    save();render();gcRenderSection();return}
   if(el.dataset.gccal!=null){const g=gcfg(),id=el.dataset.gccal;g.readCals=(g.readCals||[]).filter(x=>x!==id);if(el.checked)g.readCals.push(id);save(true);gcSync()}
   if(el.dataset.gc==='clientId'){gcfg().clientId=el.value.trim();save(true)}
   if(el.dataset.ics!=null){icsPending[+el.dataset.ics].sel=el.checked;const b=$('#icsGo');if(b)b.textContent=`Import ${icsPending.filter(x=>x.sel).length} tasks`}
@@ -2579,7 +2624,7 @@ function loadGIS(){return new Promise((res,rej)=>{
 })}
 function gcSet(status,msg=''){gc.status=status;gc.msg=msg;renderSide();gcRenderSection()}
 function gcRenderSectionAfter(){setTimeout(drawSetupQR,0)}
-function gcRenderSection(){gcRenderSectionAfter();const b=$('#gcBody'),a=document.activeElement;if(b&&!(a&&a.tagName==='INPUT'&&b.contains(a)))b.innerHTML=gcSectionHTML()}
+function gcRenderSection(){gcRenderSectionAfter();const b=$('#gcBody'),a=document.activeElement;if(b&&!(a&&a.tagName==='INPUT'&&b.contains(a)))b.innerHTML=gcSectionHTML();const cb=$('#cvBody');if(cb&&!(a&&a.tagName==='INPUT'&&cb.contains(a)))cb.innerHTML=canvasSectionHTML()}
 function gcStatusHTML(){
   if(!gcOn())return '';
   const g=S.gcal;let label,cls=gc.status;
@@ -2781,7 +2826,8 @@ async function gcPull(){
   const T=todayIso(),ws=iso(startOfWeek(fromIso(ui.anchor)));
   const from=[isoAdd(T,-7),ws].sort()[0],to=[isoAdd(T,56),isoAdd(ws,7)].sort()[1];
   const tMin=fromIso(from).toISOString(),tMax=fromIso(to).toISOString(),evs=[];
-  for(const cal of g.calendars.filter(c=>g.readCals.includes(c.id))){
+  const cvCal=S.settings.canvas&&S.settings.canvas.calId;
+  for(const cal of g.calendars.filter(c=>g.readCals.includes(c.id)&&c.id!==cvCal)){
     let items;
     try{items=await gapiAll(`/calendars/${encodeURIComponent(cal.id)}/events`,{timeMin:tMin,timeMax:tMax,singleEvents:true,orderBy:'startTime',maxResults:2500})}
     catch(e){if(e.status===404||e.status===403)continue;throw e}
@@ -2798,6 +2844,143 @@ async function gcPull(){
     }
   }
   g.events=evs;g.range={from,to};
+}
+
+/* ---- Canvas: assignments arrive through Canvas's calendar feed, subscribed in Google Calendar ----
+   No AI and no Canvas password: Canvas formats the feed the same way every time, so plain rules are enough. */
+const cvCfg=()=>S.settings.canvas||(S.settings.canvas={feed:'',calId:'',map:{},auto:{},ignored:[]});
+const cvOn=()=>!!(S.settings.canvas&&S.settings.canvas.calId&&gcOn());
+const cvHost=()=>{try{return new URL(cvCfg().feed).host}catch(e){return ''}};
+// "18349" or "18-349-F26" -> "18-349"; anything else stays as written
+function cvPretty(code){const m=(code||'').match(/\b(\d{2})-?(\d{3})\b/);return m?`${m[1]}-${m[2]}`:(code||'Canvas').replace(/[-_ ](F|S|M|N)\d{2}$/i,'').slice(0,28)}
+function cvCourse(code){
+  if(!code)return {id:null};const k=cvCfg().map[code];
+  if(k==='skip')return {skip:true};
+  if(k&&courseById(k))return {id:k};
+  const m=courseFromLabel(code);return m&&m.id?{id:m.id,guess:true}:{id:null,newName:cvPretty(code)};
+}
+const CV_CATS=[
+  ['exam',/\b(midterm|final|exam|test)\b/i,120,3],
+  ['quiz',/\bquiz(zes)?\b/i,30,2],
+  ['lab',/\blab\b/i,180,0],
+  ['project',/\b(project|milestone|check-?off|demo|prototype)\b/i,240,0],
+  ['essay',/\b(essay|paper|report|write-?up|memo)\b/i,180,0],
+  ['hw',/\b(hw|homework|problem set|pset|assignment|exercise)\b/i,180,0],
+  ['reading',/\b(reading|read|chapter|ch\.)\b/i,45,0],
+  ['discussion',/\b(discussion|post|reflection|response|reply)\b/i,20,0],
+  ['admin',/\b(survey|attendance|check-?in|poll|form|evaluation|feedback)\b/i,10,0]];
+function cvCat(title){for(const [k,re,est,pr] of CV_CATS)if(re.test(title))return {cat:k,est,pr};return {cat:'other',est:60,pr:0}}
+// starting guess by type, then learned from how you've set past ones in the same course
+function cvGuess(it,courseId){
+  const g=cvCat(it.title);
+  const mine=S.tasks.filter(t=>t.canvas&&t.canvas.cat===g.cat&&t.courseId===courseId&&t.estimate>0&&t.estimate!==t.canvas.est).map(t=>t.estimate).sort((a,b)=>a-b);
+  const est=mine.length?mine[Math.floor(mine.length/2)]:g.est;
+  return {...g,est,learned:mine.length>0};
+}
+function cvParse(ev){
+  const uid=ev.iCalUID||ev.id,sum=(ev.summary||'').trim();
+  const m=sum.match(/^(.*?)\s*\[([^\]]+)\]\s*$/),title=(m?m[1]:sum)||'Untitled',code=m?m[2].trim():'';
+  let date,time=null,len=60;
+  if(ev.start&&ev.start.date){date=ev.start.date}
+  else if(ev.start&&ev.start.dateTime){const a=new Date(ev.start.dateTime),b=new Date((ev.end&&ev.end.dateTime)||ev.start.dateTime);date=iso(a);time=a.getHours()*60+a.getMinutes();len=Math.round((b-a)/60000)}
+  else return null;
+  const isAsg=/assignment/i.test(uid)||(!/calendar-event/i.test(uid)&&len<=1);
+  const url=((ev.description||'').match(/https?:\/\/[^\s"<>)]+\/courses\/\d+\/(assignments|quizzes|discussion_topics|calendar_events)\/\d+/)||[])[0]||'';
+  const aid=(uid.match(/assignment-(\d+)/)||[])[1];
+  return {uid,title:title.replace(/\s+/g,' '),code,date,time,len:isAsg?0:Math.max(len,15),kind:isAsg?'task':'event',location:ev.location||'',
+    link:url||(aid&&cvHost()?`https://${cvHost()}/calendar`:'')||ev.htmlLink||''};
+}
+async function cvPull(){
+  const c=cvCfg(),g=gcfg();if(!c.calId)return false;
+  const T=todayIso(),from=fromIso(isoAdd(T,-14)).toISOString(),to=fromIso(isoAdd(T,150)).toISOString();
+  let items;
+  try{items=await gapiAll(`/calendars/${encodeURIComponent(c.calId)}/events`,{timeMin:from,timeMax:to,singleEvents:true,maxResults:2500})}
+  catch(e){if(e.status===404||e.status===403){g.cvErr='Duly can’t find your Canvas calendar in Google anymore. Pick it again in Settings.';return false}throw e}
+  g.cvErr='';g.cvItems=items.filter(e=>e.status!=='cancelled').map(cvParse).filter(Boolean);g.cvPulled=Date.now();
+  return cvApply();
+}
+const cvNorm=s=>norm(s).replace(/\b(the|a|an|due)\b/g,'');
+function cvSimilar(a,b){a=cvNorm(a);b=cvNorm(b);if(!a||!b)return false;if(a.includes(b)||b.includes(a))return true;
+  const A=new Set(a.split(/\s+/)),B=b.split(/\s+/);const hit=B.filter(w=>A.has(w)).length;return hit/Math.max(A.size,B.length)>=.6}
+// bring linked to-dos up to date, link look-alikes, auto-add where you asked; returns true if anything changed
+function cvApply(){
+  const g=gcfg(),c=cvCfg(),T=todayIso(),list=g.cvItems||[],seen=new Set(list.map(i=>i.uid)),notes=[];let changed=false;
+  for(const it of list){
+    if(c.ignored.includes(it.uid))continue;
+    let t=S.tasks.find(x=>x.canvas&&x.canvas.uid===it.uid);
+    const tm=it.time==null?'':min2hm(it.time);
+    if(t){
+      const cv=t.canvas;
+      if(cv.date!==it.date||cv.time!==tm){
+        if(!t.done&&t.dueDate===cv.date&&(t.dueTime||'')===(cv.time||'')){t.dueDate=it.date;t.dueTime=tm;notes.push(`“${t.title}” moved to ${dayLabel(it.date)}${tm?' at '+fmtTime(tm):''}`)}
+        cv.date=it.date;cv.time=tm;changed=true}
+      if(cv.title!==it.title){if(t.title===cv.title)t.title=it.title;cv.title=it.title;changed=true}
+      if(cv.gone){delete cv.gone;changed=true}
+      continue;
+    }
+    if(it.date<T)continue;
+    const cc=cvCourse(it.code);if(cc.skip)continue;
+    // something you already typed in yourself: same course, similar name, due within a day
+    const twin=S.tasks.find(x=>!x.canvas&&!x.done&&x.dueDate&&Math.abs((fromIso(x.dueDate)-fromIso(it.date))/864e5)<=1&&(!cc.id||x.courseId===cc.id)&&cvSimilar(x.title,it.title));
+    if(twin){twin.canvas={uid:it.uid,link:it.link,date:it.date,time:tm,title:it.title,cat:cvCat(it.title).cat,est:twin.estimate};changed=true;continue}
+    if(c.auto[it.code]&&cc.id&&!cc.guess){cvAdd(it,cc.id,true);changed=true}
+  }
+  for(const t of S.tasks)if(t.canvas&&!t.done&&!t.canvas.gone&&!seen.has(t.canvas.uid)&&t.canvas.date>=T&&t.canvas.date<=isoAdd(T,140)){t.canvas.gone=true;changed=true;notes.push(`“${t.title}” is no longer on Canvas`)}
+  if(notes.length)toast(notes.length===1?`Canvas: ${notes[0]}.`:`Canvas changed ${notes.length} things: ${notes.slice(0,2).join('; ')}${notes.length>2?'…':''}`,null,null,7000);
+  return changed;
+}
+function cvInbox(){
+  if(!cvOn())return [];const c=cvCfg(),T=todayIso(),linked=new Set(S.tasks.filter(t=>t.canvas).map(t=>t.canvas.uid));
+  return (gcfg().cvItems||[]).filter(it=>it.date>=T&&!c.ignored.includes(it.uid)&&!linked.has(it.uid)&&!cvCourse(it.code).skip).sort((a,b)=>(a.date+(a.time??1440)).localeCompare(b.date+(b.time??1440)));
+}
+function cvAdd(it,courseId,quiet){
+  const c=cvCfg();
+  if(!courseId){const cc=cvCourse(it.code);courseId=cc.id;
+    if(!courseId&&cc.newName){const nc={id:uid(),name:cc.newName,color:nextColor()};S.courses.push(nc);courseId=nc.id}}
+  if(it.code&&courseId&&c.map[it.code]!==courseId)c.map[it.code]=courseId;   // remember the match
+  const g=cvGuess(it,courseId),tm=it.time==null?'':min2hm(it.time);
+  const t=blankTask({title:it.title,courseId,dueDate:it.date,dueTime:tm,notes:''});
+  if(it.kind==='event'||(g.cat==='exam'&&it.time!=null&&it.len>1)){t.kind='event';t.estimate=it.len||60;if(it.location)t.location=it.location}
+  else{t.estimate=g.est;t.priority=g.pr}
+  t.canvas={uid:it.uid,link:it.link,date:it.date,time:tm,title:it.title,cat:g.cat,est:t.estimate};
+  S.tasks.push(t);if(!quiet)ui.flash=t.id;
+  return t;
+}
+function canvasInboxHTML(){
+  const all=cvInbox();if(!all.length)return '';
+  const show=ui.cvAll?all:all.slice(0,5);
+  const rows=show.map(it=>{const cc=cvCourse(it.code),od=it.date===todayIso();
+    const csel=cc.id&&!cc.guess?`<span><i class="cdot" style="--c:${course(cc.id).color}"></i> ${esc(course(cc.id).name)}</span>`
+      :`<select data-cvcourse="${esc(it.code)}" aria-label="Course for ${esc(it.code||'this item')}">${cc.id?'':`<option value="">New course: ${esc(cc.newName||'Canvas')}</option>`}${S.courses.map(x=>`<option value="${x.id}" ${x.id===cc.id?'selected':''}>${esc(x.name)}</option>`).join('')}<option value="skip">Never show this course</option></select>`;
+    const g=cvGuess(it,cc.id);
+    return `<div class="cv-row"><div style="min-width:0"><div class="cv-t" title="${esc(it.title)}">${esc(it.title)}</div><div class="cv-m">${it.kind==='event'?'<span class="cv-tag">Event</span>':''}<span class="${od?'od':''}">${it.kind==='event'?'':'Due '}${dayLabel(it.date)}${it.time!=null?' at '+fmtClock(it.time):''}</span>${csel}${it.kind==='event'?'':`<span title="${g.learned?'Based on how long you’ve set similar ones':'A starting guess for this kind of work'}">~${fmtDur(g.est)}</span>`}</div></div>
+      <div class="cv-act"><button class="btn sm ghost" data-act="cv-ignore" data-uid="${esc(it.uid)}">Ignore</button><button class="btn sm" data-act="cv-add" data-uid="${esc(it.uid)}">${icon('plus')}Add</button></div></div>`}).join('');
+  return `<section class="cv-box" aria-label="New from Canvas"><div class="cv-h"><h2>New from Canvas</h2><span class="count">${all.length}</span><span class="sp"></span><button class="mini" data-act="settings" data-sec="canvas">Settings</button><button class="btn sm" data-act="cv-addall">Add all</button></div>${rows}${all.length>5?`<button class="cv-more" data-act="cv-all">${ui.cvAll?'Show fewer':`Show ${all.length-5} more`}</button>`:''}</section>`;
+}
+function cvGuessCal(){const g=gcfg();return (g.calendars||[]).find(c=>/canvas|instructure/i.test(c.name))||null}
+function canvasSectionHTML(){
+  const c=cvCfg(),g=gcfg();
+  if(!g.connected)return `<p class="hint" style="margin:0">Canvas comes in through Google Calendar, so connect Google first (the section above).</p>`;
+  if(!c.calId){
+    const found=cvGuessCal(),feedOk=/^https:\/\/[^/]+\/feeds\/calendars\/[^/]+\.ics/i.test(c.feed||'');
+    return `<p class="hint" style="margin:0 0 4px">Duly reads your assignments from Canvas’s calendar feed, which Google Calendar keeps up to date. No Canvas password needed.</p>
+    <ol class="cv-steps">
+      <li>In Canvas, open <b>Calendar</b>, then click <b>Calendar feed</b> (bottom right). Copy the link and paste it here:
+        <input class="txt" data-cvfeed value="${esc(c.feed||'')}" placeholder="https://canvas.school.edu/feeds/calendars/user_….ics" spellcheck="false" autocomplete="off" style="margin-top:6px"></li>
+      <li><button class="btn sm ${feedOk?'primary':''}" data-act="cv-subscribe" ${feedOk?'':'disabled'}>${icon('google')}Add it to Google Calendar</button> and click <b>Add</b> on Google’s page. Google can take a few minutes to load it the first time.</li>
+      <li>${found?`Found <b>${esc(found.name)}</b>. <button class="btn sm primary" data-act="cv-use" data-id="${esc(found.id)}">Use this calendar</button>`:`Come back and click <button class="btn sm" data-act="gc-sync">${icon('sync')}Check again</button>`}
+        ${g.calendars&&g.calendars.length?`<div style="margin-top:8px">Or pick it yourself: <select class="inline-sel" data-cvcal><option value="">Choose a calendar…</option>${g.calendars.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>`:''}</li></ol>`;
+  }
+  const cal=(g.calendars||[]).find(x=>x.id===c.calId),items=g.cvItems||[],T=todayIso();
+  const codes=[...new Set(items.filter(i=>i.code&&i.date>=isoAdd(T,-14)).map(i=>i.code))].sort();
+  const map=codes.map(code=>{const cc=cvCourse(code),n=items.filter(i=>i.code===code&&i.date>=T).length;
+    return `<span class="code" title="${esc(code)}">${esc(code)}<small>${plural(n,'upcoming item')}</small></span>
+      <select class="inline-sel" data-cvcourse="${esc(code)}" aria-label="Duly course for ${esc(code)}">${cc.id?'':`<option value="" selected>New course: ${esc(cc.newName||cvPretty(code))}</option>`}${S.courses.map(x=>`<option value="${x.id}" ${x.id===cc.id&&!cc.skip?'selected':''}>${esc(x.name)}</option>`).join('')}<option value="skip" ${cc.skip?'selected':''}>Don’t show this course</option></select>
+      <label><input type="checkbox" data-cvauto="${esc(code)}" ${c.auto[code]?'checked':''} ${cc.skip?'disabled':''}>Add new ones automatically</label>`}).join('');
+  return `<div class="switch-row"><span>Reading “${esc(cal?cal.name:'Canvas')}”<small style="${g.cvErr?'color:var(--danger)':''}">${esc(g.cvErr||(g.cvPulled?`${plural(items.filter(i=>i.date>=T).length,'upcoming item')}. Checked ${fmtAgo(g.cvPulled)}. Google refreshes Canvas every few hours.`:'Checking…'))}</small></span><button class="btn sm" data-act="gc-sync">${icon('sync')}Check now</button></div>
+    ${codes.length?`<h4 class="sub-h">Your Canvas courses</h4><div class="cv-map">${map}</div>`:''}
+    <p class="hint">New assignments show at the top of Today until you add or ignore them. If a due date changes on Canvas, your to-do moves with it, unless you’ve changed that date yourself.</p>
+    <div class="data-btns" style="margin-top:10px">${c.ignored.length?`<button class="btn sm" data-act="cv-unignore">Show ${plural(c.ignored.length,'ignored item')} again</button>`:''}<button class="btn sm danger" data-act="cv-off">Stop reading Canvas</button></div>`;
 }
 
 /* ---- Google Tasks: every task becomes a Google Task, one list per course ---- */
@@ -2975,6 +3158,7 @@ async function gcSync(){
     const changed=await gcPush();
     await gcPull();
     let tChanged=false;
+    if(cvOn()&&await cvPull())tChanged=true;
     if(S.gcal.pushTasks){
       if(!gcHasTasks())gc.needTasks=true;
       else{gc.needTasks=false;
