@@ -667,12 +667,18 @@ textarea.cr-in{height:auto;min-height:32px;padding:7px 9px;resize:none;line-heig
 .cr-allday input{width:15px;height:15px;accent-color:var(--ink)}
 .cr-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .cr.shake{animation:shake .3s}
-.tlist{position:fixed;z-index:90;max-height:240px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--raise);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow-pop);padding:4px;min-width:140px}
-.tlist button{display:flex;width:100%;gap:6px;padding:6px 10px;border-radius:6px;font-size:13.5px;text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tlist button:hover{background:var(--hover)}
-.tlist button.on{background:var(--side);font-weight:600}
-.tlist small{color:var(--ink3);font-weight:400}
 .tray-tog{display:none}
+/* dropdowns: Duly's own chevron and menu instead of the browser's */
+select:not([multiple]){-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A909A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:14px 14px;padding-right:28px!important}
+.ddm,.tlist{position:fixed;z-index:90;max-height:280px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--raise);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow-pop);padding:4px;min-width:150px}
+.ddm button,.tlist button{display:flex;align-items:center;width:100%;gap:8px;height:32px;padding:0 10px 0 8px;border-radius:6px;font-size:13.5px;color:var(--ink);text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ddm button .ck,.tlist button .ck{width:16px;height:16px;flex:none;color:var(--ink);visibility:hidden}
+.ddm button.on .ck,.tlist button.on .ck{visibility:visible}
+.ddm button:hover,.ddm button.hi,.tlist button:hover{background:var(--hover)}
+.ddm button.on,.tlist button.on{font-weight:600}
+.ddm .cdot{flex:none}
+.ddm small,.tlist small{color:var(--ink3);font-weight:400}
+.ddm .sep{height:1px;background:var(--line);margin:4px 6px}
 
 /* mobile tab bar */
 .tabbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:35;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));grid-template-columns:repeat(5,1fr);align-items:center}
@@ -1640,13 +1646,63 @@ function crField(e){
   crRender();
 }
 function closeTL(){if(tl){tl.remove();tl=null}}
+/* Every <select> keeps working as itself (keyboard focus, screen readers, phones' native pickers);
+   with a mouse or trackpad its list opens as a Duly menu instead of the browser's. */
+let ddm=null;
+const FINE=matchMedia('(pointer:fine)');
+function closeDD(focus){if(!ddm)return;const{el,sel}=ddm;ddm=null;el.remove();if(focus&&document.contains(sel))sel.focus({preventScroll:true})}
+function openDD(sel){
+  closeDD();closeTL();
+  const opts=[...sel.options].filter(o=>!o.hidden);
+  const el=document.createElement('div');el.className='ddm';el.setAttribute('role','listbox');
+  el.innerHTML=opts.map((o,i)=>{const c=o.value&&courseById(o.value);
+    return `<button role="option" data-i="${i}" class="${o.selected?'on':''}" ${o.disabled?'disabled':''} aria-selected="${o.selected}">${icon('check').replace('class="i"','class="i ck"')}${c?`<i class="cdot" style="--c:${c.color}"></i>`:''}<span>${esc(o.textContent)}</span></button>`}).join('');
+  document.body.appendChild(el);
+  const r=sel.getBoundingClientRect();el.style.minWidth=Math.max(150,r.width)+'px';
+  const h=Math.min(280,el.scrollHeight),w=el.offsetWidth;
+  el.style.left=clamp(r.left,8,innerWidth-w-8)+'px';
+  const below=r.bottom+4+h<=innerHeight-8;el.style.top=(below?r.bottom+4:Math.max(8,r.top-4-h))+'px';
+  ddm={el,sel,opts,hi:Math.max(0,opts.findIndex(o=>o.selected))};
+  ddHi(ddm.hi,true);
+  el.style.transformOrigin=below?'top left':'bottom left';
+  anim(el,[{opacity:0,transform:'scale(.97)'},{opacity:1,transform:'none'}],{duration:150,easing:'cubic-bezier(.2,.8,.2,1)'});
+  el.addEventListener('mousedown',e=>e.preventDefault());
+  el.addEventListener('mousemove',e=>{const b=e.target.closest('[data-i]');if(b&&+b.dataset.i!==ddm.hi)ddHi(+b.dataset.i)});
+  el.addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b&&!b.disabled)ddPick(+b.dataset.i)});
+}
+function ddHi(i,center){if(!ddm)return;const bs=ddm.el.children;i=clamp(i,0,bs.length-1);ddm.hi=i;[...bs].forEach((b,j)=>b.classList.toggle('hi',j===i));
+  const b=bs[i];if(!b)return;if(center)ddm.el.scrollTop=b.offsetTop-ddm.el.clientHeight/2+b.offsetHeight/2;else b.scrollIntoView({block:'nearest'})}
+function ddPick(i){if(!ddm)return;const{sel,opts}=ddm,o=opts[i];closeDD(true);if(!o||o.selected)return;
+  sel.value=o.value;sel.dispatchEvent(new Event('input',{bubbles:true}));sel.dispatchEvent(new Event('change',{bubbles:true}))}
+document.addEventListener('mousedown',e=>{
+  if(ddm&&!ddm.el.contains(e.target)){const same=e.target===ddm.sel;closeDD();if(same){e.preventDefault();return}}
+  const sel=e.target.closest&&e.target.closest('select:not([multiple])');
+  if(!sel||!FINE.matches||e.button>0||sel.disabled)return;
+  e.preventDefault();sel.focus({preventScroll:true});openDD(sel);
+},true);
+document.addEventListener('keydown',e=>{
+  if(ddm){
+    const k=e.key;
+    if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();let i=ddm.hi;do{i+=k==='ArrowDown'?1:-1}while(ddm.el.children[i]&&ddm.el.children[i].disabled);ddHi(i)}
+    else if(k==='Home'||k==='End'){e.preventDefault();ddHi(k==='Home'?0:ddm.opts.length-1)}
+    else if(k==='Enter'||k===' '){e.preventDefault();ddPick(ddm.hi)}
+    else if(k==='Escape'||k==='Tab'){if(k==='Escape'){e.preventDefault();e.stopImmediatePropagation()}closeDD(k==='Escape')}
+    else if(k.length===1&&/\S/.test(k)){const now=Date.now();ddm.q=(now-(ddm.qt||0)<700?ddm.q||'':'')+k.toLowerCase();ddm.qt=now;
+      const i=ddm.opts.findIndex(o=>o.textContent.trim().toLowerCase().startsWith(ddm.q));if(i>=0)ddHi(i)}
+    return;
+  }
+  const sel=e.target;
+  if(FINE.matches&&sel&&sel.tagName==='SELECT'&&!sel.multiple&&(e.key===' '||e.key==='Enter'||((e.key==='ArrowDown'||e.key==='ArrowUp')&&e.altKey))){e.preventDefault();openDD(sel)}
+},true);
+addEventListener('resize',()=>closeDD());
+document.addEventListener('scroll',e=>{if(ddm&&!ddm.el.contains(e.target))closeDD()},true);
 function openTimeList(btn,key){
   closeTL();const st=cv('estart'),isEnd=key==='eend',cur=cv(key);
   const from=isEnd?st+15:0,to=24*60-15,items=[];
   for(let m=from;m<=to;m+=15)items.push(m);
   if(isEnd&&items[items.length-1]<24*60-1)items.push(24*60-1);
   tl=document.createElement('div');tl.className='tlist';tl.setAttribute('role','listbox');
-  tl.innerHTML=items.map(m=>`<button role="option" data-m="${m}" class="${m===cur?'on':''}">${fmtClock(m)}${isEnd?` <small>(${fmtDur(m-st)})</small>`:''}</button>`).join('');
+  tl.innerHTML=items.map(m=>`<button role="option" data-m="${m}" class="${m===cur?'on':''}">${icon('check').replace('class="i"','class="i ck"')}${fmtClock(m)}${isEnd?` <small>(${fmtDur(m-st)})</small>`:''}</button>`).join('');
   document.body.appendChild(tl);
   const r=btn.getBoundingClientRect(),h=Math.min(240,tl.scrollHeight);
   tl.style.left=clamp(r.left,8,innerWidth-tl.offsetWidth-8)+'px';
@@ -2456,6 +2512,7 @@ function swipeEnd(){
 document.addEventListener('pointerup',swipeEnd);
 document.addEventListener('pointercancel',()=>{if(sw)sw.armed=false;swipeEnd()});
 function closeTop(){
+  if(ddm)return closeDD(true);
   if(tl)return closeTL();
   if(pop)return closePop();
   if(modal)return closeModal();
