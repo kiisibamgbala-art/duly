@@ -2273,6 +2273,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.cvauto!=null){const c=cvCfg(),code=el.dataset.cvauto;c.auto[code]=el.checked;
     if(el.checked){const cc=cvCourse(code);if(cc.id&&!c.map[code])c.map[code]=cc.id;if(!cc.id&&cc.newName){const nc={id:uid(),name:cc.newName,color:nextColor()};S.courses.push(nc);c.map[code]=nc.id}cvApply()}
     save();render();gcRenderSection();return}
+  if(el.dataset.gtimp!=null){const g=gcfg(),cur=gtImportIds(g.gtLists||[]),id=el.dataset.gtimp;g.importLists=el.checked?[...new Set([...cur,id])]:cur.filter(x=>x!==id);save(true);gcSync();return}
   if(el.dataset.gccal!=null){const g=gcfg(),id=el.dataset.gccal;g.readCals=(g.readCals||[]).filter(x=>x!==id);if(el.checked)g.readCals.push(id);save(true);gcSync()}
   if(el.dataset.gc==='clientId'){gcfg().clientId=el.value.trim();save(true)}
   if(el.dataset.ics!=null){icsPending[+el.dataset.ics].sel=el.checked;const b=$('#icsGo');if(b)b.textContent=`Import ${icsPending.filter(x=>x.sel).length} tasks`}
@@ -2712,6 +2713,8 @@ function gcSectionHTML(){
     <h4 class="sub-h">Show as busy time</h4>
     <div class="gc-cals">${g.calendars.length?g.calendars.map(c=>`<label class="gc-cal"><input type="checkbox" data-gccal="${esc(c.id)}" ${(g.readCals||[]).includes(c.id)?'checked':''}><i class="cdot" style="--c:${c.color}"></i>${esc(c.name)}${c.primary?' <small>primary</small>':''}</label>`).join(''):'<p class="quiet" style="padding:0">Your calendars appear after the first sync.</p>'}</div>
     <div class="switch-row" style="margin-top:16px"><span>Sync tasks with Google Tasks<small>One list per course. Checking off, renaming or changing the date in Google comes back here. Google Tasks has no due times, so the time goes in the task’s notes.</small></span><button class="switch ${g.pushTasks?'on':''}" data-act="gc-tasks" role="switch" aria-checked="${g.pushTasks}" aria-label="Sync tasks with Google Tasks"></button></div>
+    ${g.pushTasks?(()=>{const own=new Set(Object.values(g.tlists).map(r=>r.id)),mine=(g.gtLists||[]).filter(l=>!own.has(l.id));if(!mine.length)return '';const on=new Set(gtImportIds(g.gtLists||[]));
+      return `<h4 class="sub-h">Bring in tasks you make in Google</h4><div class="gc-cals">${mine.map(l=>`<label class="gc-cal"><input type="checkbox" data-gtimp="${esc(l.id)}" ${on.has(l.id)?'checked':''}>${esc(l.title)}</label>`).join('')}</div><p class="hint" style="margin-top:6px">New tasks you add to these lists in Google Calendar or Google Tasks show up in Duly. Tasks added to a course’s list in Google go into that course.</p>`})():''}
     ${g.pushTasks&&gc.needTasks?`<div class="note warn" style="margin-top:12px">Duly needs permission for Google Tasks. Make sure the <a href="https://console.cloud.google.com/apis/library/tasks.googleapis.com" target="_blank" rel="noopener">Google Tasks API</a> is turned on in your Cloud project, then <button class="mini" style="color:inherit;text-decoration:underline;padding:0" data-act="gc-connect">reconnect</button> and allow Tasks.</div>`:''}
     <p class="hint">Events and work sessions go to the “Duly” calendar: move or delete one in Google Calendar and Duly picks it up. Other edits to them in Google get replaced by what’s in Duly.</p>
     ${dvSectionHTML()}
@@ -3031,6 +3034,10 @@ function canvasSectionHTML(){
 
 /* ---- Google Tasks: every task becomes a Google Task, one list per course ---- */
 const gtListKey=t=>t.courseId&&courseById(t.courseId)?t.courseId:'none';
+const gtAtHome=(t,RL)=>!!(t.gtHome&&(t.courseId||null)===(t.gtHomeCourse||null)&&(!RL||RL.has(t.gtHome)));
+// which of your own Google Tasks lists Duly reads new tasks from (default: your main list)
+function gtImportIds(lists){const g=gcfg(),own=new Set(Object.values(g.tlists).map(r=>r.id)),mine=lists.filter(l=>!own.has(l.id));
+  if(!g.importLists)return mine.length?[mine[0].id]:[];return g.importLists.filter(id=>mine.some(l=>l.id===id))}
 const gtListTitle=k=>k==='none'?'Duly':course(k).name;
 function gtBody(t){
   const parts=[];if(t.dueDate&&t.dueTime)parts.push(`Due ${fmtTime(t.dueTime)}`);if(t.estimate)parts.push(`About ${fmtDur(t.estimate)} of work`);
@@ -3046,8 +3053,10 @@ async function gtSync(){
   const lists=await gapiAll(TBASE+'/users/@me/lists',{maxResults:100});const RL=new Set(lists.map(l=>l.id));
   for(const[k,rec]of Object.entries(g.tlists))if(!RL.has(rec.id)){delete g.tlists[k];for(const[key,m]of Object.entries(g.tmap))if(m.list===rec.id)delete g.tmap[key]}
   // everything in our lists, including completed and deleted
-  const RT={};
-  for(const rec of Object.values(g.tlists)){const items=await gapiAll(`${TBASE}/lists/${rec.id}/tasks`,{showCompleted:true,showHidden:true,showDeleted:true,maxResults:100});for(const it of items){it._list=rec.id;RT[it.id]=it}}
+  const RT={};g.gtLists=lists.map(l=>({id:l.id,title:l.title}));
+  const readIds=[...new Set([...Object.values(g.tlists).map(r=>r.id),...gtImportIds(lists),...S.tasks.filter(t=>t.gtHome).map(t=>t.gtHome)])].filter(id=>RL.has(id));
+  const got=await Promise.all(readIds.map(id=>gapiAll(`${TBASE}/lists/${id}/tasks`,{showCompleted:true,showHidden:true,showDeleted:true,maxResults:100})));
+  readIds.forEach((id,i)=>{for(const it of got[i]){it._list=id;RT[it.id]=it}});
   // 1. apply changes made in Google
   for(const[key,m]of Object.entries(g.tmap)){
     const isSub=key[0]==='s',[tid,sid]=key.slice(1).split(':'),t=find(tid);if(!t||isEvent(t))continue;
@@ -3069,9 +3078,33 @@ async function gtSync(){
     if(r.title&&r.title!==m.title&&lTitle===m.title){if(isSub)sub.text=r.title;else t.title=r.title;changed=true}
     if(!isSub){const rDue=r.due?r.due.slice(0,10):null;if(rDue!==m.due&&(t.dueDate||null)===m.due){t.dueDate=rDue;if(!rDue){t.dueTime='';t.recur=null}fromGoogle.push(`moved “${t.title}”`);changed=true}}
   }
+  // 1b. tasks you made in Google (Calendar or the Tasks app) come into Duly
+  {const mappedG=new Set(Object.values(g.tmap).map(m=>m.gid)),courseOf={},imp=new Set(gtImportIds(lists));
+    for(const[k,rec]of Object.entries(g.tlists))courseOf[rec.id]=k==='none'?null:k;
+    // a Duly to-do that hasn't been sent yet will claim its twin instead (see adopt below)
+    const unsent=S.tasks.filter(t=>!isEvent(t)&&!g.tmap['t'+t.id]);
+    const fresh=Object.values(RT).filter(r=>!r.deleted&&!r.hidden&&r.status!=='completed'&&!mappedG.has(r.id)&&(r.title||'').trim()&&(r._list in courseOf||imp.has(r._list)));
+    const added=[];
+    for(const r of fresh.filter(r=>!r.parent)){
+      const due=r.due?r.due.slice(0,10):null;
+      if(unsent.some(t=>t.title===r.title&&(t.dueDate||null)===due))continue;
+      const own=r._list in courseOf,cid=own?courseOf[r._list]:null;
+      const t=blankTask({title:r.title.trim(),notes:(r.notes||'').trim(),courseId:cid&&courseById(cid)?cid:null,dueDate:due});
+      if(!own){t.gtHome=r._list;t.gtHomeCourse=null}
+      S.tasks.push(t);const b=gtBody(t);
+      g.tmap['t'+t.id]={gid:r.id,list:r._list,hash:gtHash(b,r._list),title:b.title,done:false,due:t.dueDate||null};
+      mappedG.add(r.id);added.push(t);changed=true;
+    }
+    for(const r of fresh.filter(r=>r.parent)){
+      const pk=Object.keys(g.tmap).find(k=>k[0]==='t'&&g.tmap[k].gid===r.parent);const t=pk&&find(pk.slice(1));if(!t)continue;
+      const sub={id:uid(),text:r.title.trim(),done:false};t.subtasks.push(sub);const sb=gtSubBody(sub);
+      g.tmap['s'+t.id+':'+sub.id]={gid:r.id,list:r._list,hash:gtHash(sb,r._list),title:sb.title,done:false};changed=true;
+    }
+    if(added.length)fromGoogle.push(added.length===1?`added “${added[0].title}”`:`added ${added.length} tasks`);
+  }
   // 2. lists for every course that has tasks (created one at a time so there are no duplicates)
   const want=S.tasks.filter(t=>!isEvent(t)&&(!t.done||g.tmap['t'+t.id]));
-  for(const k of new Set(want.map(gtListKey))){
+  for(const k of new Set(want.filter(t=>!gtAtHome(t,RL)).map(gtListKey))){
     const title=gtListTitle(k);let rec=g.tlists[k];
     if(!rec){const used=new Set(Object.values(g.tlists).map(r=>r.id)),ex=lists.find(l=>l.title===title&&!used.has(l.id));   // another device may have made it already
       if(ex)rec=g.tlists[k]={id:ex.id,title};else{const l=await gapi('POST',TBASE+'/users/@me/lists',{title});rec=g.tlists[k]={id:l.id,title}}save(true)}
@@ -3081,7 +3114,7 @@ async function gtSync(){
   const jobs=[],mapped=new Set(Object.values(g.tmap).map(m=>m.gid));
   const adopt=(list,title,due,parent)=>{const r=Object.values(RT).find(x=>!x.deleted&&x._list===list&&!mapped.has(x.id)&&x.title===title&&(parent?x.parent===parent:!x.parent)&&(parent||(x.due||'').slice(0,10)===(due||'')));if(r)mapped.add(r.id);return r};
   for(const t of want)jobs.push(async()=>{
-    const key='t'+t.id,list=g.tlists[gtListKey(t)].id,body=gtBody(t),h=gtHash(body,list);
+    const key='t'+t.id,list=gtAtHome(t,RL)?t.gtHome:g.tlists[gtListKey(t)].id,body=gtBody(t),h=gtHash(body,list);
     let m=g.tmap[key];
     if(m&&m.list!==list){                                     // course changed: move to the other list
       try{await gapi('DELETE',`${TBASE}/lists/${m.list}/tasks/${m.gid}`)}catch(e){ignoreGone(e)}
