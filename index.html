@@ -450,6 +450,18 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 
 /* settings */
+.modal.settings{width:min(760px,100%);display:flex;flex-direction:column;height:min(640px,calc(100dvh - 16vh - 24px))}
+.modal-bg:has(.modal.settings){padding-top:8vh}
+.set-wrap{display:grid;grid-template-columns:170px minmax(0,1fr);min-height:0;flex:1;border-top:1px solid var(--line2)}
+.set-nav{display:flex;flex-direction:column;gap:2px;padding:12px 8px 12px 12px;border-right:1px solid var(--line2)}
+.set-nav button{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;font-size:13.5px;font-weight:500;color:var(--ink2);text-align:left;transition:background .12s,color .12s}
+.set-nav button .i{width:16px;height:16px;color:var(--ink3)}
+.set-nav button:hover{background:var(--hover);color:var(--ink)}
+.set-nav button.on{background:var(--side);color:var(--ink);font-weight:600}
+.set-nav button.on .i{color:var(--ink)}
+.modal.settings .m-body{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:4px 24px 24px}
+.ce-row .btn.icon.on{color:var(--ink)}
+.nav.hid{opacity:.5}
 .settings section{padding:18px 0;border-top:1px solid var(--line2)}
 .settings section:first-child{border-top:0;padding-top:6px}
 .settings h3{margin:0 0 12px;font-size:14px;font-weight:620}
@@ -776,6 +788,17 @@ select:not([multiple]){-webkit-appearance:none;appearance:none;background-image:
   .ph-actions .lbl{display:none}
 }
 @media (max-width:600px){
+  .modal-bg:has(.modal.settings){padding:0;align-items:flex-end}
+  .modal.settings{width:100%;height:calc(100dvh - 18px - env(safe-area-inset-top));max-height:none;border-radius:16px 16px 0 0;border:0}
+  .set-wrap{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .set-nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line2);padding:8px 12px;gap:4px;scrollbar-width:none}
+  .set-nav::-webkit-scrollbar{display:none}
+  .set-nav button{flex:none;height:36px;padding:0 14px;border-radius:18px}
+  .set-nav button .i{display:none}
+  .modal.settings .m-body{min-height:0;padding:4px 18px calc(24px + env(safe-area-inset-bottom))}
+  .cv-map{grid-template-columns:1fr;gap:4px}
+  .cv-map .code{margin-top:10px}
+  .cv-map label{margin-bottom:4px}
   .modal-bg.cr-bg{padding:0;align-items:flex-end;overflow:hidden}
   .modal.cr{width:100%;height:calc(100dvh - 18px - env(safe-area-inset-top));overflow-y:auto;overscroll-behavior:contain;border-radius:16px 16px 0 0;border:0;padding:8px 18px calc(20px + env(safe-area-inset-bottom))}
   .cr-x{display:flex;justify-content:space-between;align-items:center;margin:0 -8px 10px;position:sticky;top:-8px;background:var(--raise);z-index:2;padding:6px 0}
@@ -892,7 +915,7 @@ const IC={
   settings:'<path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>',
   moon:'<path d="M19.5 14.5A8 8 0 019.5 4.5a8 8 0 1010 10z"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M2.8 12h2M19.2 12h2M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/>',
-  chevL:'<path d="M14.5 6l-6 6 6 6"/>',chevR:'<path d="M9.5 6l6 6-6 6"/>',chevD:'<path d="M6 9.5l6 6 6-6"/>',
+  chevL:'<path d="M14.5 6l-6 6 6 6"/>',chevR:'<path d="M9.5 6l6 6-6 6"/>',eye:'<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',eyeOff:'<path d="M4 4l16 16M9.9 5.8A9.6 9.6 0 0112 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 01-3 3.7M6.3 7.6C3.9 9.4 2.5 12 2.5 12s3.5 6.5 9.5 6.5a9 9 0 004.1-1M9.9 10a2.8 2.8 0 004.1 4"/>',chevD:'<path d="M6 9.5l6 6 6-6"/>',
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
   bell:'<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/>',
   download:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>',
@@ -1021,7 +1044,8 @@ const scheduledMin=t=>t.blocks.reduce((a,b)=>a+b.dur,0);
 const remaining=t=>Math.max(0,(t.estimate||0)-scheduledMin(t));
 const byDue=(a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999')||(a.dueTime||'99').localeCompare(b.dueTime||'99')||b.priority-a.priority||a.title.localeCompare(b.title);
 const isEvent=t=>t.kind==='event';
-const open=()=>S.tasks.filter(t=>!t.done&&!isEvent(t));
+const isHid=t=>!!(t.courseId&&(S.courses.find(c=>c.id===t.courseId)||{}).hidden);
+const open=()=>S.tasks.filter(t=>!t.done&&!isEvent(t)&&!isHid(t));
 // events: happen at a time, no checkbox; repeats are computed, not spawned
 function occursOn(t,d){
   if(!t.dueDate||d<t.dueDate||(t.skip&&t.skip.includes(d)))return false;
@@ -1051,7 +1075,7 @@ function nextDue(t){let d=nextDate(t.recur,t.dueDate);const T=todayIso();let g=0
 function projections(from,to){
   const out=[];
   for(const t of S.tasks){
-    if(t.done||!t.recur||!t.dueDate||isEvent(t))continue;
+    if(t.done||!t.recur||!t.dueDate||isEvent(t)||isHid(t))continue;
     let d=t.dueDate;
     for(let i=0;i<120;i++){d=nextDate(t.recur,d);if(d>to||(t.recur.until&&d>t.recur.until))break;if(d>=from)out.push({...t,ghost:true,src:t,dueDate:d,blocks:[]})}
   }
@@ -1066,6 +1090,7 @@ function untilLabel(r){if(!r||!r.until)return '';const d=fromIso(r.until);return
 function passes(t){
   const q=ui.query.trim().toLowerCase();
   if(q){const hay=[t.title,t.notes,t.location||'',course(t.courseId).name,...t.subtasks.map(s=>s.text)].join(' ').toLowerCase();if(!q.split(/\s+/).every(w=>hay.includes(w)))return false}
+  if(!q&&isHid(t)&&!(ui.view==='courses'&&ui.courseId===t.courseId))return false;   // hidden courses only show on their own page and in search
   const f=ui.filters;
   if(f.courses.length&&!f.courses.includes(t.courseId||'none'))return false;
   if(f.prios.length&&!f.prios.includes(t.priority))return false;
@@ -1077,12 +1102,12 @@ function dueOn(d,{ghosts=true,done=false}={}){
   const g=ghosts?projections(d,d).filter(passes):[];
   return [...a,...g].sort(byDue);
 }
-function blocksOn(d){const out=[];for(const t of S.tasks)if(!isEvent(t))for(const b of t.blocks)if(b.date===d)out.push({t,b});return out}
+function blocksOn(d){const out=[];for(const t of S.tasks)if(!isEvent(t)&&!isHid(t))for(const b of t.blocks)if(b.date===d)out.push({t,b});return out}
 function workload(d){
   const parts={};let total=0;const T=todayIso();
   const add=(cid,m)=>{if(!m)return;const k=cid||'none';parts[k]=(parts[k]||0)+m;total+=m};
   for(const t of S.tasks){
-    if(t.done||isEvent(t))continue;
+    if(t.done||isEvent(t)||isHid(t))continue;
     for(const b of t.blocks)if(b.date===d)add(t.courseId,b.dur);
     const rem=remaining(t);
     if(rem>0&&t.dueDate){const dd=t.dueDate<T?T:t.dueDate;if(dd===d)add(t.courseId,rem)}
@@ -1388,7 +1413,7 @@ function renderSide(){
   const upN=open().filter(t=>t.dueDate&&t.dueDate>T&&t.dueDate<=isoAdd(T,6)).length;
   const counts={today:todayN,upcoming:upN};
   const nav=VIEWS.map(([v,l,ic])=>`<button class="nav ${ui.view===v&&!ui.query&&!(v==='courses'&&ui.courseId)?'on':''}" data-act="nav" data-view="${v}">${icon(ic)}${l}${counts[v]?`<span class="n ${v==='today'&&odN?'od':''}">${counts[v]}</span>`:''}</button>`).join('');
-  const courses=S.courses.map(c=>{const s=courseStats(c.id);return `<button class="nav ${ui.view==='courses'&&ui.courseId===c.id&&!ui.query?'on':''}" data-act="course" data-id="${c.id}" title="${esc(c.name)}: ${s.pct}% complete">${ringSVG(s.pct,c.color)}<span class="cname">${esc(c.name)}</span>${s.open?`<span class="n">${s.open}</span>`:''}</button>`}).join('');
+  const courses=[...S.courses.filter(c=>!c.hidden),...S.courses.filter(c=>c.hidden)].map(c=>{const s=courseStats(c.id);return `<button class="nav ${c.hidden?'hid':''} ${ui.view==='courses'&&ui.courseId===c.id&&!ui.query?'on':''}" data-act="course" data-id="${c.id}" title="${esc(c.name)}${c.hidden?' (hidden)':`: ${s.pct}% complete`}">${ringSVG(s.pct,c.color)}<span class="cname">${esc(c.name)}</span>${c.hidden?`<span class="n">${icon('eyeOff',13)}</span>`:s.open?`<span class="n">${s.open}</span>`:''}</button>`}).join('');
   const days=[...Array(7)].map((_,i)=>isoAdd(T,i)),wl=days.map(d=>workload(d).total),mx=Math.max(S.settings.capacity*1.3,...wl,1);
   const bars=wl.map((m,i)=>`<i class="${m>S.settings.capacity?'over':''} ${i===0?'today':''}" style="height:${m?Math.max(m/mx*100,6):0}%"></i>`).join('');
   const dark=document.documentElement.dataset.theme==='dark';
@@ -1899,25 +1924,34 @@ function renderPop(){
 }
 function closePop(){if(ne){ne.prev?.remove();ne=null}if(!pop)return;const el=pop;pop=null;el.style.pointerEvents='none';springOut(el,.96).then(()=>el.remove());setTimeout(()=>el.remove(),200)}
 
+const SET_TABS=[['general','General','settings'],['courses','Courses','book'],['google','Google','google'],['canvas','Canvas','calendar'],['data','Data','download']];
+const SEC_TAB={courses:'courses',gcal:'google',google:'google',devices:'google',canvas:'canvas',data:'data',day:'general',notify:'general',general:'general'};
 function openSettings(sec){
   if(location.protocol!=='file:')loadGIS().catch(()=>{});
-  openModal('settings',`<div class="modal settings" role="dialog" aria-label="Settings"><div class="m-head"><h2>Settings</h2><button class="btn icon ghost" data-act="close-modal" aria-label="Close">${icon('x')}</button></div><div class="m-body" id="setBody"></div></div>`);
+  ui.setTab=SEC_TAB[sec]||ui.setTab||'general';
+  openModal('settings',`<div class="modal settings" role="dialog" aria-label="Settings"><div class="m-head"><h2>Settings</h2><button class="btn icon ghost" data-act="close-modal" aria-label="Close">${icon('x')}</button></div>
+    <div class="set-wrap"><nav class="set-nav" role="tablist" aria-label="Settings sections">${SET_TABS.map(([k,l,ic])=>`<button role="tab" data-act="set-tab" data-tab="${k}" id="tab-${k}" aria-controls="setBody">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>
+    <div class="m-body" id="setBody" role="tabpanel"></div></div></div>`);
   renderSettings();
-  if(sec){const el=$('#sec-'+sec);if(el)setTimeout(()=>el.scrollIntoView({block:'start'}),60)}
+  if(sec){const el=$('#sec-'+sec);if(el&&el.previousElementSibling)setTimeout(()=>el.scrollIntoView({block:'start'}),60)}
 }
 function renderSettings(){
   const b=$('#setBody');if(!b)return;const st=S.settings;
   const perm='Notification' in window?Notification.permission:'unsupported';
   const permText=perm==='granted'?'Allowed in this browser':perm==='denied'?'Blocked. Allow notifications in your browser’s site settings.':perm==='unsupported'?'Not supported in this browser':'Your browser will ask for permission';
   const hourOpt=(v,from,to,step=60)=>{let o='';for(let m=from;m<=to;m+=step)o+=`<option value="${m}" ${m===v?'selected':''}>${m===1440?'Midnight':fmtClock(m)}</option>`;return o};
-  b.innerHTML=`<section><h3>Appearance</h3><div class="seg">${['light','dark','system'].map(m=>`<button data-act="set-theme" data-v="${m}" class="${st.theme===m?'on':''}">${cap1(m)}</button>`).join('')}</div></section>
-  <section id="sec-courses"><h3>Courses and categories</h3>${S.courses.map(c=>`<div class="ce-row"><button class="ce-sw" style="--c:${c.color}" data-act="ce-color" data-id="${c.id}" aria-label="Change color for ${esc(c.name)}"></button><input class="ce-name" data-cname="${c.id}" value="${esc(c.name)}" aria-label="Course name"><span class="ce-n">${plural(S.tasks.filter(t=>t.courseId===c.id).length,'task')}</span><button class="btn icon ghost" data-act="ce-del" data-id="${c.id}" aria-label="Delete ${esc(c.name)}">${icon('trash')}</button></div>${ui.colorFor===c.id?`<div class="ce-pal">${PALETTE.map(p=>`<button style="--c:${p}" class="${p.toLowerCase()===c.color.toLowerCase()?'on':''}" data-act="ce-pick" data-id="${c.id}" data-v="${p}" aria-label="Color ${p}"></button>`).join('')}<label class="ce-custom">Custom<input type="color" data-ccolor="${c.id}" value="${c.color}"></label></div>`:''}`).join('')}<button class="btn sm" style="margin-top:8px" data-act="ce-add">${icon('plus')}Add course</button></section>
-  <section id="sec-day"><h3>Your day</h3><div class="row3"><label class="fld">Day starts<select data-set="dayStart">${hourOpt(st.dayStart,300,780)}</select></label><label class="fld">Day ends<select data-set="dayEnd">${hourOpt(st.dayEnd,960,1440)}</select></label><label class="fld">Daily capacity<select data-set="capacity">${[2,3,4,5,6,7,8,9,10,12].map(h=>`<option value="${h*60}" ${st.capacity===h*60?'selected':''}>${h} hours</option>`).join('')}</select></label></div><p class="hint">Plan my day only suggests work sessions inside these hours. Days with more estimated work than your capacity are flagged in red.</p>
+  const tab=ui.setTab||'general';
+  $$('.set-nav [data-tab]').forEach(x=>{const on=x.dataset.tab===tab;x.classList.toggle('on',on);x.setAttribute('aria-selected',on)});
+  b.setAttribute('aria-labelledby','tab-'+tab);
+  const html=`<section data-tab="general"><h3>Appearance</h3><div class="seg">${['light','dark','system'].map(m=>`<button data-act="set-theme" data-v="${m}" class="${st.theme===m?'on':''}">${cap1(m)}</button>`).join('')}</div></section>
+  <section id="sec-courses" data-tab="courses"><h3>Courses and categories</h3><p class="hint" style="margin:-6px 0 10px">Hide a course to take it out of Today, Upcoming and the calendar. Its tasks stay safe, on its own page and in search.</p>${S.courses.map(c=>`<div class="ce-row"><button class="ce-sw" style="--c:${c.color}" data-act="ce-color" data-id="${c.id}" aria-label="Change color for ${esc(c.name)}"></button><input class="ce-name" data-cname="${c.id}" value="${esc(c.name)}" aria-label="Course name"><span class="ce-n">${c.hidden?'Hidden':plural(S.tasks.filter(t=>t.courseId===c.id).length,'task')}</span><button class="btn icon ghost ${c.hidden?'on':''}" data-act="ce-hide" data-id="${c.id}" aria-pressed="${!!c.hidden}" aria-label="${c.hidden?'Show':'Hide'} ${esc(c.name)}" title="${c.hidden?'Show this course':'Hide this course'}">${icon(c.hidden?'eyeOff':'eye')}</button><button class="btn icon ghost" data-act="ce-del" data-id="${c.id}" aria-label="Delete ${esc(c.name)}">${icon('trash')}</button></div>${ui.colorFor===c.id?`<div class="ce-pal">${PALETTE.map(p=>`<button style="--c:${p}" class="${p.toLowerCase()===c.color.toLowerCase()?'on':''}" data-act="ce-pick" data-id="${c.id}" data-v="${p}" aria-label="Color ${p}"></button>`).join('')}<label class="ce-custom">Custom<input type="color" data-ccolor="${c.id}" value="${c.color}"></label></div>`:''}`).join('')}<button class="btn sm" style="margin-top:8px" data-act="ce-add">${icon('plus')}Add course</button></section>
+  <section id="sec-day" data-tab="general"><h3>Your day</h3><div class="row3"><label class="fld">Day starts<select data-set="dayStart">${hourOpt(st.dayStart,300,780)}</select></label><label class="fld">Day ends<select data-set="dayEnd">${hourOpt(st.dayEnd,960,1440)}</select></label><label class="fld">Daily capacity<select data-set="capacity">${[2,3,4,5,6,7,8,9,10,12].map(h=>`<option value="${h*60}" ${st.capacity===h*60?'selected':''}>${h} hours</option>`).join('')}</select></label></div><p class="hint">Plan my day only suggests work sessions inside these hours. Days with more estimated work than your capacity are flagged in red.</p>
   ${(()=>{const end=st.semesterEnd||'',n=end?S.tasks.filter(t=>t.recur&&!t.done&&!t.recur.until&&t.dueDate&&t.dueDate<=end).length:0;
     return `<div class="sem-row"><label class="fld">Semester ends<input type="date" class="txt" data-setd="semesterEnd" value="${end}"></label>${n?`<button class="btn sm" data-act="sem-apply">${icon('repeat')}Stop ${plural(n,'repeat')} then</button>`:''}</div><p class="hint">Gives repeating items a one-tap “End of semester” option. Type “until end of semester” in quick add to use it too.</p>`})()}</section>
-  <section id="sec-notify"><h3>Notifications</h3><div class="switch-row"><span>Deadline reminders<small>${permText}</small></span><button class="switch ${st.notify&&perm==='granted'?'on':''}" data-act="toggle-notify" role="switch" aria-checked="${st.notify}" aria-label="Deadline reminders"></button></div><div class="lead-row">Remind me<select class="inline-sel" data-set="lead">${[[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[180,'3 hours'],[1440,'1 day']].map(([v,l])=>`<option value="${v}" ${st.lead===v?'selected':''}>${l}</option>`).join('')}</select>before a deadline, and when a work session starts.</div><p class="hint">Reminders fire while Duly is open in a tab.</p></section>
-  <section id="sec-gcal"><h3>Google Calendar</h3><div id="gcBody">${gcSectionHTML()}</div></section><section id="sec-canvas"><h3>Canvas</h3><div id="cvBody">${canvasSectionHTML()}</div></section>${(setTimeout(drawSetupQR,0),'')}
-  <section id="sec-data"><h3>Data</h3><div class="data-btns"><button class="btn" data-act="import-ics">${icon('upload')}Import calendar (.ics)</button><button class="btn" data-act="export-json">${icon('download')}Export backup</button><button class="btn" data-act="import-json">${icon('upload')}Restore backup</button></div><p class="hint">For Canvas, open Calendar, choose Calendar Feed, download the .ics file and import it here. ${dvOn()?'Everything is also saved to your Google Drive, so your devices stay in step.':'Everything is saved in this browser only, so export a backup now and then. Connect Google to sync your devices.'}</p><div class="data-btns">${(()=>{const n=sampleTasks().length;return n?`<button class="btn sm" data-act="clear-sample">Clear ${plural(n,'sample task')}</button>`:''})()}<button class="btn sm" data-act="reset-sample">Replace with sample data</button><button class="btn sm danger" data-act="wipe">Erase everything</button></div></section>`;
+  <section id="sec-notify" data-tab="general"><h3>Notifications</h3><div class="switch-row"><span>Deadline reminders<small>${permText}</small></span><button class="switch ${st.notify&&perm==='granted'?'on':''}" data-act="toggle-notify" role="switch" aria-checked="${st.notify}" aria-label="Deadline reminders"></button></div><div class="lead-row">Remind me<select class="inline-sel" data-set="lead">${[[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[180,'3 hours'],[1440,'1 day']].map(([v,l])=>`<option value="${v}" ${st.lead===v?'selected':''}>${l}</option>`).join('')}</select>before a deadline, and when a work session starts.</div><p class="hint">Reminders fire while Duly is open in a tab.</p></section>
+  <section id="sec-gcal" data-tab="google"><h3>Google Calendar</h3><div id="gcBody">${tab==='google'?gcSectionHTML():''}</div></section><section id="sec-canvas" data-tab="canvas"><h3>Canvas</h3><div id="cvBody">${tab==='canvas'?canvasSectionHTML():''}</div></section>${(setTimeout(drawSetupQR,0),'')}
+  <section id="sec-data" data-tab="data"><h3>Data</h3><div class="data-btns"><button class="btn" data-act="import-ics">${icon('upload')}Import calendar (.ics)</button><button class="btn" data-act="export-json">${icon('download')}Export backup</button><button class="btn" data-act="import-json">${icon('upload')}Restore backup</button></div><p class="hint">Import a calendar file (.ics) from anywhere, like a class schedule. For live Canvas assignments, use the Canvas tab. ${dvOn()?'Everything is also saved to your Google Drive, so your devices stay in step.':'Everything is saved in this browser only, so export a backup now and then. Connect Google to sync your devices.'}</p><div class="data-btns">${(()=>{const n=sampleTasks().length;return n?`<button class="btn sm" data-act="clear-sample">Clear ${plural(n,'sample task')}</button>`:''})()}<button class="btn sm" data-act="reset-sample">Replace with sample data</button><button class="btn sm danger" data-act="wipe">Erase everything</button></div></section>`;
+  const tmp=document.createElement('div');tmp.innerHTML=html;b.replaceChildren(...[...tmp.children].filter(x=>x.dataset.tab===tab));b.scrollTop=0;
 }
 function openShortcuts(){
   const rows=[['Quick add','Q or Ctrl K'],['New task with details','N'],['Search','/'],['Today, Upcoming, Calendar, Courses, Completed','1 – 5'],['Week or month (in Calendar)','W / M'],['Previous or next (in Calendar)','← / →'],['Jump to today (in Calendar)','T'],['Toggle dark mode','D'],['Delete the open task or event','Delete'],['More actions on a task','Right-click'],['Close panel or dialog','Esc']];
@@ -2205,6 +2239,9 @@ document.addEventListener('click',e=>{
       if(ui.editing&&ids.has(ui.editing)){ui.editing=null;renderDrawer()}
       save(true);render();renderSettings();gcSoon(200);toast(`Removed ${plural(list.length,'sample task')}`);break}
     case 'gc-connect':gcConnect();break;
+    case 'set-tab':ui.setTab=a.dataset.tab;closeDD();renderSettings();if(ui.setTab==='google')setTimeout(drawSetupQR,0);break;
+    case 'ce-hide':{const c=courseById(id);if(!c)break;c.hidden=!c.hidden;if(!c.hidden)delete c.hidden;save();render();renderSettings();
+      toast(c.hidden?`Hid ${c.name}. Its tasks are still on its own page.`:`${c.name} is showing again`,'Undo',()=>{c.hidden=!c.hidden;if(!c.hidden)delete c.hidden;save();render();renderSettings()});break}
     case 'cv-add':{const it=cvInbox().find(i=>i.uid===a.dataset.uid);if(!it)break;const t=cvAdd(it);save();render();
       toast(`Added “${t.title}”${t.kind==='event'?'':`, about ${fmtDur(t.estimate)}`}`,'Undo',()=>{S.tasks=S.tasks.filter(x=>x!==t);save();render()});break}
     case 'cv-addall':{const list=cvInbox();const added=list.map(it=>cvAdd(it,null,true));save();render();
@@ -2931,7 +2968,7 @@ function cvApply(){
 }
 function cvInbox(){
   if(!cvOn())return [];const c=cvCfg(),T=todayIso(),linked=new Set(S.tasks.filter(t=>t.canvas).map(t=>t.canvas.uid));
-  return (gcfg().cvItems||[]).filter(it=>it.date>=T&&!c.ignored.includes(it.uid)&&!linked.has(it.uid)&&!cvCourse(it.code).skip).sort((a,b)=>(a.date+(a.time??1440)).localeCompare(b.date+(b.time??1440)));
+  return (gcfg().cvItems||[]).filter(it=>{if(it.date<T||c.ignored.includes(it.uid)||linked.has(it.uid))return false;const cc=cvCourse(it.code);return !cc.skip&&!(cc.id&&!cc.guess&&course(cc.id).hidden)}).sort((a,b)=>(a.date+(a.time??1440)).localeCompare(b.date+(b.time??1440)));
 }
 function cvAdd(it,courseId,quiet){
   const c=cvCfg();
