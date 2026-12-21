@@ -45,7 +45,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 input,select,textarea{font:inherit;color:inherit}
 :focus{outline:none}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
-.qa-row input:focus-visible,.loc-in:focus-visible,.dr-title:focus-visible,.search input:focus-visible,.sub input:focus-visible,.sub-add input:focus-visible,.ce-name:focus-visible,.dr-notes:focus-visible,.est-in:focus-visible,.pv input:focus-visible,.pv select:focus-visible{outline:none}
+.qa-row input:focus-visible,.ne-title:focus-visible,.loc-in:focus-visible,.dr-title:focus-visible,.search input:focus-visible,.sub input:focus-visible,.sub-add input:focus-visible,.ce-name:focus-visible,.dr-notes:focus-visible,.est-in:focus-visible,.pv input:focus-visible,.pv select:focus-visible{outline:none}
 .i{width:16px;height:16px;flex:none;display:block}
 .num,.tab{font-variant-numeric:tabular-nums}
 kbd{font-family:var(--font);font-size:11px;font-weight:600;line-height:1;padding:3px 5px;border-radius:4px;border:1px solid var(--line);color:var(--ink3);background:var(--panel)}
@@ -616,6 +616,18 @@ input,textarea,select{transition:border-color .16s ease,background-color .16s ea
 .seg.seg-anim button.on{background:transparent!important;box-shadow:none!important}
 .seg-ind{position:absolute;left:0;top:0;z-index:0;pointer-events:none;transform-origin:0 0}
 @supports not (transition-timing-function:linear(0,1)){:root{--spring:cubic-bezier(.3,1.3,.5,1);--spring-smooth:cubic-bezier(.2,.8,.2,1)}}
+
+/* click on the calendar to add */
+.pop.ne-pop{width:300px;padding:12px 14px}
+.ne-title{width:100%;border:0;background:none;font:inherit;font-size:16px;font-weight:600;color:var(--ink);padding:2px 0 8px}
+.ne-title::placeholder{color:var(--ink3);font-weight:500}
+.ne-when{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2);margin:0 0 12px;font-variant-numeric:tabular-nums}
+.ne-when .i{color:var(--ink3)}
+.ne-row{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.ne-row select{flex:1;min-width:0;height:30px;border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:0 6px;font-size:13px;color:var(--ink)}
+.ne-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.wk-col{cursor:default}
+.wk-prev.ne{border-style:solid;font-weight:600}
 
 /* mobile tab bar */
 .tabbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:35;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));grid-template-columns:repeat(5,1fr);align-items:center}
@@ -1192,7 +1204,7 @@ function trayHTML(){
   const items=ts.map(t=>{const c=course(t.courseId),od=isOverdue(t);
     const left=t.estimate?(scheduledMin(t)?`${fmtDur(remaining(t))} left to plan`:`${fmtDur(t.estimate)}`):'No estimate';
     return `<div class="tray-item ${ui.placing===t.id?'on':''}" data-drag="tray" data-act="place" data-id="${t.id}" style="--c:${c.color}" role="button" tabindex="0"><span class="cbar"></span><div><div class="ti-t">${esc(t.title)}</div><div class="ti-m">${t.dueDate?`<span class="${od?'od':''}">Due ${dayLabel(t.dueDate)}</span>, `:''}${left}</div></div></div>`}).join('');
-  return `<aside class="tray"><div class="tray-h"><h3>Unscheduled work</h3><p>Drag onto the week to plan work time. To change a due date, drag the to-do from the top of a day.</p></div><div class="tray-list">${items||`<p class="quiet" style="padding:0 6px">Everything with an estimate has time set aside.</p>`}</div></aside>`;
+  return `<aside class="tray"><div class="tray-h"><h3>Unscheduled work</h3><p>Click an empty time to add an event. Drag these onto the week to plan work time.</p></div><div class="tray-list">${items||`<p class="quiet" style="padding:0 6px">Everything with an estimate has time set aside.</p>`}</div></aside>`;
 }
 function viewMonth(){
   const a=fromIso(ui.anchor),first=new Date(a.getFullYear(),a.getMonth(),1),gs=startOfWeek(first),T=todayIso();
@@ -1604,7 +1616,7 @@ function renderPop(){
     <h4>Priority</h4><div class="fchips">${[3,2,1,0].map(p=>`<button class="fchip ${f.prios.includes(p)?'on':''}" data-act="f-prio" data-p="${p}">${p?prioIcon(p):''}${['None','Low','Medium','High'][p]}</button>`).join('')}</div>
     <div class="pop-foot"><label><input type="checkbox" data-act="f-done" ${f.showDone?'checked':''}>Show completed in calendar</label><button class="mini" data-act="f-clear">Clear</button></div>`;
 }
-function closePop(){if(!pop)return;const el=pop;pop=null;el.style.pointerEvents='none';springOut(el,.96).then(()=>el.remove());setTimeout(()=>el.remove(),200)}
+function closePop(){if(ne){ne.prev?.remove();ne=null}if(!pop)return;const el=pop;pop=null;el.style.pointerEvents='none';springOut(el,.96).then(()=>el.remove());setTimeout(()=>el.remove(),200)}
 
 function openSettings(sec){
   if(location.protocol!=='file:')loadGIS().catch(()=>{});
@@ -1841,7 +1853,7 @@ document.addEventListener('click',e=>{
     case 'cal-mode':switchCalMode(a.dataset.mode);break;
     case 'cal-prev':case 'cal-next':{const dir=act==='cal-prev'?-1:1;if(ui.calMode==='week')ui.anchor=isoAdd(ui.anchor,7*dir);else{const d=fromIso(ui.anchor);ui.anchor=iso(new Date(d.getFullYear(),d.getMonth()+dir,1))}renderView();gcEnsureRange();break}
     case 'cal-today':ui.anchor=todayIso();ui.monthSel=todayIso();ui.wkScroll=null;renderView();break;
-    case 'msel':ui.monthSel=a.dataset.date;renderView();break;
+    case 'msel':if(ui.monthSel===a.dataset.date){openNewItem({date:a.dataset.date,start:null,end:null,anchor:a.getBoundingClientRect()})}else{ui.monthSel=a.dataset.date;renderView()}break;
     case 'mpick':ui.calMode='month';ui.anchor=a.dataset.date;ui.monthSel=a.dataset.date;renderView();break;
     case 'gotoWeek':ui.calMode='week';ui.anchor=a.dataset.date;renderView();break;
     case 'place':ui.placing=ui.placing===id?null:id;renderView();break;
@@ -1873,6 +1885,9 @@ document.addEventListener('click',e=>{
     case 'ics-go':runIcsImport();break;
     case 'row-del':delTask(id);break;
     case 'm-open':closePop();openEditor(id);break;
+    case 'ne-kind':{if(!ne)break;ne.kind=a.dataset.k;$$('[data-act=ne-kind]',pop).forEach(b=>b.classList.toggle('on',b===a));ne.refreshWhen();pop.setAttribute('aria-label',ne.kind==='event'?'New event':'New to-do');$('.ne-title',pop).focus();break}
+    case 'ne-save':neSave(false);break;
+    case 'ne-more':neSave(true);break;
     case 'm-today':case 'm-tomorrow':{closePop();const t=find(id);if(!t)break;const old=[t.dueDate,t.dueTime];t.dueDate=act==='m-today'?todayIso():isoAdd(todayIso(),1);if(act==='m-today'&&t.dueTime&&hm2min(t.dueTime)<nowMin())t.dueTime='';save();render();toast(`“${t.title}” is due ${dayLabel(t.dueDate).toLowerCase()}`,'Undo',()=>{t.dueDate=old[0];t.dueTime=old[1];save();render()});break}
     case 'm-done':{closePop();const t=find(id);if(t){complete(t);render();renderDrawer()}break}
     case 'm-skip':{closePop();const t=find(id),d=a.dataset.date;if(!t)break;t.skip=[...(t.skip||[]),d];save();render();renderDrawer();toast(`Skipped “${t.title}” on ${dayLabel(d)}`,'Undo',()=>{t.skip=t.skip.filter(x=>x!==d);save();render();renderDrawer()});break}
@@ -2087,6 +2102,82 @@ renderSettings=withMotion(()=>$('#setBody'),()=>'set',renderSettings);
 gcRenderSection=withMotion(()=>$('#gcBody'),()=>'gc',gcRenderSection);
 // expanding "Later" / "No due date"
 document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.more')||!d.open||reduceMotion())return;const body=d.querySelector(':scope>.list');if(body)anim(body,[{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:260,easing:MOTION.smooth})},true);
+
+/* Click (or drag) on an empty part of the week to add an event or to-do there */
+let ne=null,mk=null;
+function slotAt(col,y,snap){const r=col.getBoundingClientRect();return clamp(Math.floor((SH*60+(y-r.top)/HH*60)/snap)*snap,SH*60,EH*60-15)}
+function nePreview(col,a,b){
+  if(!ne)return;if(!ne.prev){ne.prev=document.createElement('div');ne.prev.className='wk-prev ne';ne.prev.style.setProperty('--c','var(--focus)')}
+  if(ne.prev.parentNode!==col)col.appendChild(ne.prev);
+  ne.prev.style.top=((a-SH*60)/60*HH)+'px';ne.prev.style.height=Math.max((b-a)/60*HH-2,14)+'px';ne.prev.textContent=fmtRange(a,b);
+}
+document.addEventListener('pointerdown',e=>{
+  if(e.button>0||ui.placing||drag)return;
+  const col=e.target.closest('.wk-col');if(!col||e.target.closest('.wk-block,.wk-evt,.wk-ext,[data-drag],.wk-prev'))return;
+  if(ne){closePop();suppressClick=true;setTimeout(()=>suppressClick=false,300);mk=null;return}   // first click just dismisses an open card
+  const a=slotAt(col,e.clientY,15);
+  mk={col,a,b:a+15,x:e.clientX,y:e.clientY,moved:false,touch:e.pointerType!=='mouse'};
+},true);
+document.addEventListener('pointermove',e=>{
+  if(!mk||mk.touch)return;
+  if(!mk.moved){if(Math.hypot(e.clientX-mk.x,e.clientY-mk.y)<5)return;mk.moved=true;ne={prev:null};document.body.classList.add('dragging')}
+  const cur=slotAt(mk.col,e.clientY,15);const lo=Math.min(mk.a,cur),hi=Math.max(mk.a,cur)+15;
+  mk.lo=lo;mk.hi=Math.min(hi,EH*60);nePreview(mk.col,mk.lo,mk.hi);
+});
+document.addEventListener('pointerup',e=>{
+  if(!mk)return;const m=mk;mk=null;document.body.classList.remove('dragging');
+  if(m.touch&&Math.hypot(e.clientX-m.x,e.clientY-m.y)>8)return;     // that was a scroll
+  let lo,hi;
+  if(m.moved){lo=m.lo;hi=m.hi}else{lo=slotAt(m.col,m.y,30);hi=Math.min(lo+60,EH*60)}
+  if(!ne)ne={prev:null};nePreview(m.col,lo,hi);
+  suppressClick=true;setTimeout(()=>suppressClick=false,350);
+  const r=ne.prev.getBoundingClientRect();
+  openNewItem({date:m.col.dataset.date,start:lo,end:hi,anchor:r,dragged:m.moved,keepPrev:true});
+});
+document.addEventListener('pointercancel',()=>{if(mk){mk=null;document.body.classList.remove('dragging');if(ne&&!pop){ne.prev?.remove();ne=null}}});
+
+function openNewItem(o){
+  const keep=o.keepPrev&&ne?ne.prev:null;if(ne&&ne.prev&&ne.prev!==keep)ne.prev.remove();
+  if(pop){const p=pop;pop=null;p.remove()}
+  ne={...o,prev:keep,kind:'event'};
+  const dn=`${DOW[fromIso(o.date).getDay()].slice(0,3)}, ${shortDate(o.date)}`;
+  const when=()=>o.start==null?(ne.kind==='event'?`${dn}, all day`:`Due ${dn}`):
+    ne.kind==='event'?`${DOW[fromIso(o.date).getDay()].slice(0,3)}, ${shortDate(o.date)}, ${fmtRange(o.start,o.end)}`:`Due ${DOW[fromIso(o.date).getDay()].slice(0,3)}, ${shortDate(o.date)}, ${fmtClock(o.start)}`;
+  const cid=ui.lastCourse&&courseById(ui.lastCourse)?ui.lastCourse:'';
+  pop=document.createElement('div');pop.className='pop ne-pop';pop.setAttribute('role','dialog');pop.setAttribute('aria-label','New event');
+  pop.innerHTML=`<input class="ne-title" placeholder="Add a title" aria-label="Title" autocomplete="off" spellcheck="false">
+    <div class="ne-when">${icon(o.start==null?'calendar':'clock')}<span id="neWhen">${when()}</span></div>
+    <div class="ne-row"><span class="seg sm"><button data-act="ne-kind" data-k="event" class="on">Event</button><button data-act="ne-kind" data-k="task">To-do</button></span>
+      <select id="neCourse" aria-label="Course"><option value="">No course</option>${S.courses.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="ne-foot"><button class="mini" data-act="ne-more">More options</button><button class="btn sm primary" data-act="ne-save">Save</button></div>`;
+  $('#layer').appendChild(pop);
+  const pr=pop.getBoundingClientRect(),a=o.anchor;
+  let x=a.right+10;if(x+pr.width>innerWidth-8)x=a.left-pr.width-10;if(x<8)x=clamp(a.left,8,innerWidth-pr.width-8);
+  let y=clamp(a.top-8,8,innerHeight-pr.height-8);if(x===clamp(a.left,8,innerWidth-pr.width-8)&&a.right+10+pr.width>innerWidth-8&&a.left-pr.width-10<8)y=clamp(a.bottom+8,8,innerHeight-pr.height-8);
+  pop.style.left=x+'px';pop.style.top=y+'px';
+  springIn(pop,{x:x>a.left?a.right:a.left,y:a.top+Math.min(a.height,40)/2},.92);
+  ne.refreshWhen=()=>{const w=$('#neWhen',pop);if(w)w.textContent=when()};
+  const inp=$('.ne-title',pop);
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();neSave(false)}});
+  requestAnimationFrame(()=>inp.focus({preventScroll:true}));
+}
+function neSave(more){
+  if(!ne||!pop)return;
+  const raw=$('.ne-title',pop).value.trim(),sel=$('#neCourse',pop).value;
+  if(!raw&&!more){const i=$('.ne-title',pop);anim(i,[{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:220});i.focus();return}
+  const q=raw?parseQuick(raw):{title:''};               // lets "#course !high" work in the title too
+  let cid=q.courseId||sel||null;
+  if(!cid&&q.newCourse){const c={id:uid(),name:q.newCourse,color:nextColor()};S.courses.push(c);cid=c.id}
+  const o=ne,ev=o.kind==='event';
+  const t=blankTask({title:q.title||raw,courseId:cid,dueDate:o.date,dueTime:o.start==null?'':min2hm(o.start)});
+  if(ev){t.kind='event';t.estimate=o.start==null?60:o.end-o.start}
+  else{t.priority=q.priority||0;t.estimate=q.estimate||(o.dragged?o.end-o.start:0)}
+  if(more&&!raw)t._new=true;
+  if(cid)ui.lastCourse=cid;
+  S.tasks.push(t);ui.flash=t.id;closePop();save();render();
+  if(more)openEditor(t.id);
+  else toast(`Added ${ev?'event':'to-do'} “${t.title}”`,'Undo',()=>{S.tasks=S.tasks.filter(x=>x!==t);save();render()});
+}
 
 /* right-click / long-press menu */
 document.addEventListener('contextmenu',e=>{
