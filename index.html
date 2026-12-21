@@ -692,6 +692,8 @@ select:not([multiple]){-webkit-appearance:none;appearance:none;background-image:
 .ddm small,.tlist small{color:var(--ink3);font-weight:400}
 .ddm .sep{height:1px;background:var(--line);margin:4px 6px}
 
+.cal-load{font-size:12.5px;color:var(--ink3);opacity:0;transition:opacity .2s}
+.cal-h.loading .cal-load{opacity:1}
 /* Canvas */
 .cv-box{border:1px solid var(--line);border-radius:12px;padding:12px 14px 6px;margin:0 0 22px;background:var(--panel)}
 .cv-h{display:flex;align-items:center;gap:10px;margin-bottom:4px}
@@ -1291,7 +1293,7 @@ function calHeader(){
   if(ui.calMode==='week'){const dd=wkDays(),ws=fromIso(dd[0]),we=fromIso(dd[dd.length-1]);
     title=ws.getMonth()===we.getMonth()?`${MON[ws.getMonth()]} <span>${ws.getDate()}–${we.getDate()}</span>`:`${MON[ws.getMonth()].slice(0,3)} ${ws.getDate()} <span>– ${MON[we.getMonth()].slice(0,3)} ${we.getDate()}</span>`;
   }else title=`${MON[a.getMonth()]} <span>${a.getFullYear()}</span>`;
-  return `<div class="cal-h"><h1>${title}</h1><div class="seg" role="group" aria-label="Calendar view"><button class="${ui.calMode==='week'?'on':''}" data-act="cal-mode" data-mode="week">Week</button><button class="${ui.calMode==='month'?'on':''}" data-act="cal-mode" data-mode="month">Month</button></div>
+  return `<div class="cal-h ${ui.calLoading?'loading':''}"><h1>${title}</h1><span class="cal-load" aria-live="polite">${ui.calLoading?'Loading Google events…':''}</span><div class="seg" role="group" aria-label="Calendar view"><button class="${ui.calMode==='week'?'on':''}" data-act="cal-mode" data-mode="week">Week</button><button class="${ui.calMode==='month'?'on':''}" data-act="cal-mode" data-mode="month">Month</button></div>
     <div class="cal-nav"><button class="btn icon ghost" data-act="cal-prev" aria-label="Previous">${icon('chevL')}</button><button class="btn sm" data-act="cal-today">Today</button><button class="btn icon ghost" data-act="cal-next" aria-label="Next">${icon('chevR')}</button></div></div>`;
 }
 function layoutDay(items){
@@ -2425,7 +2427,7 @@ function withMotion(rootFn,keyFn,fn){
 }
 renderView=withMotion(()=>$('#view'),()=>$('#view')?.dataset.key,renderView);
 // Week <-> month: zoom around the week you're looking at instead of swapping instantly
-function switchCalMode(mode){
+function switchCalMode(mode){setTimeout(gcEnsureRange,0);
   if(ui.calMode===mode){return}
   const from=ui.calMode,old=$('#view .cal-body,#view .month-wrap'),oldScroll=$('#wkScroll')?.scrollTop||0;
   ui.calMode=mode;S.settings.calMode=mode;save(true);
@@ -2860,15 +2862,23 @@ async function gcPull(){
   g.calendars=cals.filter(c=>c.id!==g.calendarId&&!c.deleted).map(c=>({id:c.id,name:c.summaryOverride||c.summary||c.id,color:c.backgroundColor||'#9aa0a6',primary:!!c.primary}));
   if(!g.readCals)g.readCals=g.calendars.filter(c=>c.primary).map(c=>c.id);
   g.readCals=g.readCals.filter(id=>g.calendars.some(c=>c.id===id));
-  const T=todayIso(),ws=iso(startOfWeek(fromIso(ui.anchor)));
-  const from=[isoAdd(T,-7),ws].sort()[0],to=[isoAdd(T,56),isoAdd(ws,7)].sort()[1];
-  const tMin=fromIso(from).toISOString(),tMax=fromIso(to).toISOString(),evs=[];
+  const T=todayIso(),[vf,vt]=viewRange();
+  const from=[isoAdd(T,-60),isoAdd(vf,-14)].sort()[0],to=[isoAdd(T,120),isoAdd(vt,28)].sort()[1];
+  g.events=await gcFetchEvents(from,to);g.range={from,to};
+}
+// the days the calendar is showing right now
+function viewRange(){
+  if(ui.view==='calendar'&&ui.calMode==='month'){const a=fromIso(ui.anchor),gs=startOfWeek(new Date(a.getFullYear(),a.getMonth(),1));return [iso(gs),iso(addDays(gs,41))]}
+  const d=wkDays();return [d[0],d[d.length-1]];
+}
+// Google events from every calendar you show, all fetched at once
+async function gcFetchEvents(from,to){
+  const g=gcfg(),tMin=fromIso(from).toISOString(),tMax=fromIso(isoAdd(to,1)).toISOString(),evs=[];
   const cvCal=S.settings.canvas&&S.settings.canvas.calId;
-  for(const cal of g.calendars.filter(c=>g.readCals.includes(c.id)&&c.id!==cvCal)){
-    let items;
-    try{items=await gapiAll(`/calendars/${encodeURIComponent(cal.id)}/events`,{timeMin:tMin,timeMax:tMax,singleEvents:true,orderBy:'startTime',maxResults:2500})}
-    catch(e){if(e.status===404||e.status===403)continue;throw e}
-    for(const ev of items){
+  const cals=g.calendars.filter(c=>(g.readCals||[]).includes(c.id)&&c.id!==cvCal);
+  const lists=await Promise.all(cals.map(cal=>gapiAll(`/calendars/${encodeURIComponent(cal.id)}/events`,{timeMin:tMin,timeMax:tMax,singleEvents:true,orderBy:'startTime',maxResults:2500})
+    .catch(e=>{if(e.status===404||e.status===403)return [];throw e})));
+  cals.forEach((cal,ci)=>{for(const ev of lists[ci]){
       if(ev.status==='cancelled')continue;
       const me=(ev.attendees||[]).find(a=>a.self);if(me&&me.responseStatus==='declined')continue;
       const base={id:ev.id,title:ev.summary||'Busy',color:(ev.colorId&&GC_COLORS[ev.colorId])||cal.color,link:ev.htmlLink||'',free:ev.transparency==='transparent'};
@@ -2876,11 +2886,10 @@ async function gcPull(){
       else if(ev.start&&ev.start.dateTime){
         let cur=new Date(ev.start.dateTime);const end=new Date(ev.end.dateTime);
         for(let i=0;cur<end&&i<14;i++){const de=new Date(cur);de.setHours(24,0,0,0);const se=end<de?end:de,st=cur.getHours()*60+cur.getMinutes();
-          evs.push({...base,date:iso(cur),start:st,end:Math.max(st+5,st+Math.round((se-cur)/60000))});cur=se}
+          const di=iso(cur);if(di>=from&&di<=to)evs.push({...base,date:di,start:st,end:Math.max(st+5,st+Math.round((se-cur)/60000))});cur=se}
       }
-    }
-  }
-  g.events=evs;g.range={from,to};
+  }});
+  return evs;
 }
 
 /* ---- Canvas: assignments arrive through Canvas's calendar feed, subscribed in Google Calendar ----
@@ -3217,7 +3226,35 @@ async function gcSync(){
   }finally{gc.busy=false;if(gc.again){gc.again=false;gcSoon(1500)}}
 }
 function gcSoon(ms=2500){if(!gcOn()||!gcHasToken())return;clearTimeout(gc.timer);gc.timer=setTimeout(gcSync,ms)}
-function gcEnsureRange(){if(!gcOn()||!S.gcal.range)return;const ws=PHONE.matches?ui.anchor:iso(startOfWeek(fromIso(ui.anchor)));if(ws<S.gcal.range.from||isoAdd(ws,7)>S.gcal.range.to)gcSoon(300)}
+function gcEnsureRange(){
+  if(!gcOn()||!gcHasToken()||!S.gcal.range)return;
+  const g=gcfg(),r=g.range,[vf,vt]=viewRange();
+  const missing=vf<r.from||vt>r.to;
+  if(!missing){                                                     // look ahead so the next few weeks are already there
+    if(vt>isoAdd(r.to,-21))gcLoadRange(isoAdd(r.to,1),isoAdd(r.to,60));
+    else if(vf<isoAdd(r.from,21))gcLoadRange(isoAdd(r.from,-60),isoAdd(r.from,-1));
+    return;
+  }
+  const far=vt<isoAdd(r.from,-90)||vf>isoAdd(r.to,90);
+  if(far)gcLoadRange(isoAdd(vf,-14),isoAdd(vt,42),true);
+  else if(vt>r.to)gcLoadRange(isoAdd(r.to,1),isoAdd(vt,42));
+  else gcLoadRange(isoAdd(vf,-42),isoAdd(r.from,-1));
+  ui.calLoading=true;renderCalLoading();
+}
+let rangeBusy=null;
+async function gcLoadRange(from,to,replace){
+  if(rangeBusy){rangeBusy.again=true;return}
+  rangeBusy={};const g=gcfg();
+  try{
+    const evs=await gcFetchEvents(from,to);
+    if(replace){g.events=evs;g.range={from,to}}
+    else{g.events=(g.events||[]).filter(e=>e.date<from||e.date>to).concat(evs);g.range={from:[g.range.from,from].sort()[0],to:[g.range.to,to].sort()[1]}}
+    save(true);
+    const [vf,vt]=viewRange();if(ui.view==='calendar'&&!drag&&evs.some(e=>e.date>=vf&&e.date<=vt)||ui.calLoading){ui.calLoading=false;if(ui.view==='calendar'&&!drag){const k=$('#wkScroll')?.scrollTop;renderView();if(k!=null&&$('#wkScroll'))$('#wkScroll').scrollTop=k}}
+  }catch(e){ui.calLoading=false;renderCalLoading()}
+  finally{const again=rangeBusy&&rangeBusy.again;rangeBusy=null;if(again)gcEnsureRange()}
+}
+function renderCalLoading(){const h=$('.cal-h');if(!h)return;h.classList.toggle('loading',!!ui.calLoading);const l=$('.cal-load',h);if(l)l.textContent=ui.calLoading?'Loading Google events…':''}
 
 /* =========================================================
    Boot
