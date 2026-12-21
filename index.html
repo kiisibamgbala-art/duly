@@ -949,7 +949,7 @@ function blankTask(p={}){return{id:uid(),title:'',notes:'',courseId:null,priorit
 function normalize(d){
   const b=defaults();
   const out={...b,...d,settings:{...b.settings,...(d.settings||{})},notified:d.notified||{}};
-  out.courses=(Array.isArray(d.courses)?d.courses:[]).map(c=>({id:String(c.id||uid()),name:String(c.name||'Untitled'),color:/^#[0-9a-f]{6}$/i.test(c.color)?c.color:PALETTE[0]}));
+  out.courses=(Array.isArray(d.courses)?d.courses:[]).filter(c=>c&&typeof c==='object').map(c=>({...c,id:String(c.id||uid()),name:String(c.name||'Untitled'),color:/^#[0-9a-f]{6}$/i.test(c.color)?c.color:PALETTE[0]}));
   out.tasks=(Array.isArray(d.tasks)?d.tasks:[]).map(t=>({...blankTask(),...t,title:String(t.title||''),subtasks:Array.isArray(t.subtasks)?t.subtasks:[],blocks:Array.isArray(t.blocks)?t.blocks:[]}));
   return out;
 }
@@ -977,7 +977,7 @@ function stampChanges(){
   if(any)SY.pristine=false;
 }
 const saveSY=()=>{try{localStorage.setItem(SY_KEY,JSON.stringify(SY))}catch(e){}};
-function persist(){try{stampChanges();localStorage.setItem(KEY,JSON.stringify(S));saveSY()}catch(e){toast('Couldn’t save. Browser storage is full or blocked.')}}
+function persist(){try{stampChanges();localStorage.setItem(KEY,JSON.stringify(S));saveSY();saveUI()}catch(e){toast('Couldn’t save. Browser storage is full or blocked.')}}
 function save(quiet){clearTimeout(saveT);saveT=setTimeout(persist,120);if(!quiet)gcSoon()}
 addEventListener('pagehide',persist);
 
@@ -1033,6 +1033,12 @@ function seed(){
 markClean();
 const ui={view:S.settings.view||'today',courseId:null,calMode:S.settings.calMode||'week',anchor:todayIso(),monthSel:todayIso(),query:'',
   filters:{courses:[],prios:[],showDone:false},editing:null,placing:null,wkScroll:null,flash:null,colorFor:null};
+const UI_KEY='duly.ui',UI_KEEP=['filters','trayOpen','setTab','cvAll'];
+try{const u=JSON.parse(localStorage.getItem(UI_KEY)||'{}');for(const k of UI_KEEP)if(u[k]!==undefined)ui[k]=u[k];
+  if(!ui.filters||!Array.isArray(ui.filters.courses)||!Array.isArray(ui.filters.prios))ui.filters={courses:[],prios:[],showDone:false};
+  ui.filters.courses=ui.filters.courses.filter(id=>id==='none'||S.courses.some(c=>c.id===id))}catch(e){}
+let uiSnap='';
+function saveUI(){try{const o={};for(const k of UI_KEEP)o[k]=ui[k];const j=JSON.stringify(o);if(j!==uiSnap){uiSnap=j;localStorage.setItem(UI_KEY,j)}}catch(e){}}
 
 /* =========================================================
    Model helpers
@@ -1439,7 +1445,7 @@ function renderTabbar(){
   const b=(v,l,ic)=>`<button class="${ui.view===v&&!ui.query?'on':''}" data-act="nav" data-view="${v}">${icon(ic)}${l}</button>`;
   $('#tabbar').innerHTML=b('today','Today','today')+b('upcoming','Upcoming','upcoming')+`<button class="fab" data-act="quick" aria-label="New task">${icon('plus')}</button>`+b('calendar','Calendar','calendar')+b('courses','Courses','book');
 }
-function renderView(){
+function renderView(){saveUI();
   const v=$('#view'),key=ui.query?'search':ui.view+(ui.courseId||'')+ui.calMode;
   const keep=v.dataset.key===key?v.scrollTop:0;
   let html;
@@ -1937,7 +1943,7 @@ function openSettings(sec){
   renderSettings();
   if(sec){const el=$('#sec-'+sec);if(el&&el.previousElementSibling)setTimeout(()=>el.scrollIntoView({block:'start'}),60)}
 }
-function renderSettings(){
+function renderSettings(){saveUI();
   const b=$('#setBody');if(!b)return;const st=S.settings;
   const perm='Notification' in window?Notification.permission:'unsupported';
   const permText=perm==='granted'?'Allowed in this browser':perm==='denied'?'Blocked. Allow notifications in your browser’s site settings.':perm==='unsupported'?'Not supported in this browser':'Your browser will ask for permission';
