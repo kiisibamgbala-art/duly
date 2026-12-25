@@ -2260,8 +2260,8 @@ document.addEventListener('click',e=>{
     case 'cv-use':{cvCfg().calId=a.dataset.id;const g=gcfg();g.readCals=(g.readCals||[]).filter(x=>x!==a.dataset.id);save();gcRenderSection();gcSync();break}
     case 'cv-off':{if(!confirm('Stop reading Canvas? Assignments you already added stay.'))break;const c=cvCfg();c.calId='';gcfg().cvItems=[];save();gcRenderSection();render();break}
     case 'cv-unignore':cvCfg().ignored=[];save();gcRenderSection();render();break;
-    case 'gc-sync':if(gc.status==='reauth'||!gcHasToken())gcConnect();else gcSync();break;
-    case 'gc-status':if(gc.status==='reauth'||!gcHasToken()||gc.needTasks||gc.needDrive)gcConnect();else if(gc.status==='error'){openSettings('gcal')}else gcSync();break;
+    case 'gc-sync':if(gc.status==='reauth'||!gcCanSync())gcConnect();else gcSync();break;
+    case 'gc-status':if(gc.status==='reauth'||!gcCanSync()||gc.needTasks||gc.needDrive)gcConnect();else if(gc.status==='error'){openSettings('gcal')}else gcSync();break;
     case 'gc-tasks':{const g=gcfg();g.pushTasks=!g.pushTasks;if(!g.pushTasks)gc.needTasks=false;save(true);gcRenderSection();renderSide();gcSync();break}
     case 'gc-disconnect':gcDisconnect();break;
     case 'dv-toggle':SY.enabled=!SY.enabled;if(!SY.enabled)gc.needDrive=false;saveSY();gcRenderSection();renderSide();if(SY.enabled)gcSync();break;
@@ -2631,7 +2631,9 @@ function toggleNotify(){
 const GC_SCOPES=['https://www.googleapis.com/auth/calendar.app.created','https://www.googleapis.com/auth/calendar.readonly','https://www.googleapis.com/auth/tasks','https://www.googleapis.com/auth/drive.appdata'];
 const DBASE='https://www.googleapis.com/drive/v3',DUBASE='https://www.googleapis.com/upload/drive/v3',DV_FILE='duly-data.json';
 const TBASE='https://tasks.googleapis.com/tasks/v1';
-const GC_TOKEN_KEY='duly.gtoken';
+const GC_TOKEN_KEY='duly.gtoken',GC_RT_KEY='duly.grt';
+// sign-in helper: keeps you signed in by renewing Google's one-hour sign-in in the background
+const AUTH_URL=(localStorage.getItem('duly.authUrl')||'https://duly-auth.duly-planner.workers.dev').replace(/\/$/,'');
 const GC_COLORS={1:'#7986cb',2:'#33b679',3:'#8e24aa',4:'#e67c73',5:'#f6bf26',6:'#f4511e',7:'#039be5',8:'#616161',9:'#3f51b5',10:'#0b8043',11:'#d50000'};
 const gc={token:null,exp:0,scopes:'',status:'idle',msg:'',timer:null,busy:false,again:false,needTasks:false,needDrive:false,driveErr:''};
 try{const t=JSON.parse(localStorage.getItem(GC_TOKEN_KEY)||'null');if(t&&t.exp>Date.now()+60000){gc.token=t.token;gc.exp=t.exp;gc.scopes=t.scopes||''}}catch(e){}
@@ -2643,6 +2645,29 @@ function gcfg(){if(!S.gcal)S.gcal={};const g=S.gcal;
   g.pushed=g.pushed||{};g.events=g.events||[];g.calendars=g.calendars||[];return g}
 const gcOn=()=>!!(S.gcal&&S.gcal.connected);
 const gcHasToken=()=>!!gc.token&&gc.exp>Date.now()+30000;
+gc.rt=AUTH_URL?localStorage.getItem(GC_RT_KEY):null;
+const gcCanSync=()=>gcHasToken()||!!gc.rt;
+function gcKeep(resp){
+  gc.token=resp.access_token;gc.exp=Date.now()+(+resp.expires_in||3600)*1000;gc.scopes=resp.scope||gc.scopes||GC_SCOPES.join(' ');
+  try{localStorage.setItem(GC_TOKEN_KEY,JSON.stringify({token:gc.token,exp:gc.exp,scopes:gc.scopes}))}catch(e){}
+}
+async function authPost(path,body){
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),20000);
+  try{const r=await fetch(AUTH_URL+path,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:(gcfg().clientId||'').trim(),...body})});
+    return{status:r.status,data:await r.json().catch(()=>({}))}}
+  catch(e){throw Object.assign(new TypeError('offline'),{net:true})}finally{clearTimeout(tm)}
+}
+let gcRefreshing=null,authOff=false;   // authOff: the helper failed this session, use one-hour sign-in
+function gcRefresh(){                                     // one renewal at a time; true when signed in again
+  if(!gc.rt||!AUTH_URL)return Promise.resolve(false);
+  return gcRefreshing||(gcRefreshing=(async()=>{
+    try{const{status,data}=await authPost('/refresh',{rt:gc.rt});
+      if(status===200&&data.access_token){gcKeep(data);return true}
+      if(status===401||status===400){gc.rt=null;localStorage.removeItem(GC_RT_KEY)}   // access removed in Google: sign in again
+      return false}
+    finally{gcRefreshing=null}
+  })());
+}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const tzName=()=>Intl.DateTimeFormat().resolvedOptions().timeZone;
 const gcId=key=>'dd'+[...key].map(c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');
@@ -2674,7 +2699,7 @@ function gcRenderSection(){gcRenderSectionAfter();const b=$('#gcBody'),a=documen
 function gcStatusHTML(){
   if(!gcOn())return '';
   const g=S.gcal;let label,cls=gc.status;
-  if(!gcHasToken()&&gc.status!=='syncing'){label='Reconnect Google Calendar';cls='reauth'}
+  if(!gcCanSync()&&gc.status!=='syncing'){label='Reconnect Google Calendar';cls='reauth'}
   else if(gc.needTasks&&gc.status!=='syncing'){label='Reconnect to add Google Tasks';cls='reauth'}
   else if(gc.needDrive&&gc.status!=='syncing'){label='Reconnect to sync your devices';cls='reauth'}
   else if(gc.status==='syncing')label='Syncing with Google';
@@ -2731,7 +2756,29 @@ function gcConnect(){
   const g=gcfg();
   if(location.protocol==='file:'){openSettings('gcal');toast('Open Duly from http://localhost:8000 to connect.');return}
   if(!/\.apps\.googleusercontent\.com$/.test((g.clientId||'').trim())){openSettings('gcal');toast('Paste your OAuth client ID first. It ends in .apps.googleusercontent.com');return}
+  const finish=resp=>{
+    gcKeep(resp);
+    const first=!g.connected;g.connected=true;gc.needDrive=SY.enabled&&!gcHasDrive();gc.needTasks=false;save(true);
+    gcSync().then(()=>{if(first&&gc.status==='ok')toast('Connected. Work sessions and deadlines are in your “Duly” calendar.')});
+  };
+  const goCode=()=>{
+    const client=google.accounts.oauth2.initCodeClient({client_id:g.clientId.trim(),scope:GC_SCOPES.join(' '),ux_mode:'popup',
+      callback:async resp=>{
+        if(resp.error){gcSet('error',resp.error==='access_denied'?'Access was declined.':'Sign-in failed: '+resp.error);return}
+        if(!google.accounts.oauth2.hasGrantedAllScopes(resp,GC_SCOPES[0],GC_SCOPES[1])){gcSet('error','Duly needs both calendar permissions. Connect again and leave those boxes checked.');return}
+        gcSet('syncing','Signing in…');
+        const fallback=why=>{authOff=true;gcSet(gcOn()?'reauth':'error',why+' Click Connect again to sign in for an hour instead.')};
+        let r;try{r=await authPost('/exchange',{code:resp.code})}catch(e){fallback('Couldn’t reach the sign-in helper.');return}
+        if(r.status!==200||!r.data.access_token){fallback('The sign-in helper couldn’t finish ('+(r.data.error||r.status)+').');return}
+        if(r.data.rt){gc.rt=r.data.rt;try{localStorage.setItem(GC_RT_KEY,gc.rt)}catch(e){}}
+        else if(!gc.rt)toast('Signed in for an hour only. To stay signed in, remove Duly at myaccount.google.com/permissions, then connect again.');
+        finish(r.data);
+      },
+      error_callback:err=>{gcSet(gcOn()?'reauth':'error',err&&err.type==='popup_failed_to_open'?'Your browser blocked the Google sign-in window. Allow pop-ups for this page and try again.':err&&err.type==='popup_closed'?'The sign-in window was closed before finishing.':'Sign-in didn’t finish.')}});
+    client.requestCode();
+  };
   const go=()=>{
+    if(AUTH_URL&&!authOff)return goCode();
     const client=google.accounts.oauth2.initTokenClient({client_id:g.clientId.trim(),scope:GC_SCOPES.join(' '),
       callback:resp=>{
         if(resp.error){gcSet('error',resp.error==='access_denied'?'Access was declined.':'Sign-in failed: '+resp.error);return}
@@ -2750,12 +2797,13 @@ function gcConnect(){
 function gcDisconnect(){
   if(!confirm('Disconnect Google Calendar? The “Duly” calendar stays in your Google account; delete it there if you don’t want it.'))return;
   try{if(gc.token&&window.google&&google.accounts&&google.accounts.oauth2)google.accounts.oauth2.revoke(gc.token,()=>{})}catch(e){}
-  gc.token=null;gc.exp=0;localStorage.removeItem(GC_TOKEN_KEY);
+  if(gc.rt)authPost('/revoke',{rt:gc.rt}).catch(()=>{});
+  gc.token=null;gc.exp=0;gc.rt=null;localStorage.removeItem(GC_TOKEN_KEY);localStorage.removeItem(GC_RT_KEY);
   const g=gcfg();g.connected=false;g.events=[];save(true);gcSet('idle');render();
 }
 
 async function gapi(method,path,body,params){
-  if(!gcHasToken())throw Object.assign(new Error('Signed out'),{auth:true});
+  if(!gcHasToken()&&!(await gcRefresh()))throw Object.assign(new Error('Signed out'),{auth:true});
   const url=new URL((path.startsWith('https://')?'':'https://www.googleapis.com/calendar/v3')+path);
   if(params)for(const[k,v]of Object.entries(params))if(v!=null)url.searchParams.set(k,v);
   for(let attempt=0;;attempt++){
@@ -2763,7 +2811,7 @@ async function gapi(method,path,body,params){
     try{r=await fetch(url,{method,signal:ac.signal,headers:{Authorization:'Bearer '+gc.token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})}
     catch(e){clearTimeout(tm);if(!ac.signal.aborted&&attempt<1&&navigator.onLine){await sleep(800);continue}throw Object.assign(new TypeError('offline'),{net:true})}
     clearTimeout(tm);
-    if(r.status===401){gc.token=null;gc.exp=0;localStorage.removeItem(GC_TOKEN_KEY);throw Object.assign(new Error('Signed out'),{auth:true})}
+    if(r.status===401){gc.token=null;gc.exp=0;localStorage.removeItem(GC_TOKEN_KEY);if(attempt<2&&await gcRefresh())continue;throw Object.assign(new Error('Signed out'),{auth:true})}
     if(r.status===204)return null;
     const data=await r.json().catch(()=>null);
     if(r.ok)return data;
@@ -3245,7 +3293,8 @@ async function dvStep(fn){
 }
 async function gcSync(){
   if(!gcOn())return;
-  if(!gcHasToken()){gcSet('reauth','Sign in again to keep syncing.');return}
+  if(gc.rt&&gc.exp<Date.now()+5*60000){try{await gcRefresh()}catch(e){}}   // renew a few minutes early
+  if(!gcHasToken()){if(gc.rt){gcSet('error','Couldn’t reach Google. Duly will retry.');gcSoon(30000)}else gcSet('reauth','Sign in again to keep syncing.');return}
   if(gc.busy&&Date.now()-gc.busy<90000){gc.again=true;return}
   gc.busy=Date.now();gcSet('syncing');
   const evBefore=JSON.stringify(gcfg().events||[]);
@@ -3277,7 +3326,7 @@ async function gcSync(){
     else gcSet('error',e.message);
   }finally{gc.busy=false;if(gc.again){gc.again=false;gcSoon(1500)}}
 }
-function gcSoon(ms=2500){if(!gcOn()||!gcHasToken())return;clearTimeout(gc.timer);gc.timer=setTimeout(gcSync,ms)}
+function gcSoon(ms=2500){if(!gcOn()||!gcCanSync())return;clearTimeout(gc.timer);gc.timer=setTimeout(gcSync,ms)}
 function gcEnsureRange(){
   if(!gcOn()||!gcHasToken()||!S.gcal.range)return;
   const g=gcfg(),r=g.range,[vf,vt]=viewRange();
@@ -3323,7 +3372,7 @@ render();
 let lastTouch=0;['scroll','touchstart','keydown'].forEach(t=>addEventListener(t,()=>lastTouch=Date.now(),{passive:true,capture:true}));
 setInterval(()=>{if(!drag&&!document.hidden&&!ui.query&&!pop&&Date.now()-lastTouch>4000&&!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))&&(ui.view==='today'||ui.view==='calendar'))renderView();if(gcOn())renderSide();checkNotifications()},60000);
 setInterval(()=>{if(gcOn()&&!document.hidden&&!drag)gcSync()},5*60000);
-if(gcOn()){if(gcHasToken())setTimeout(gcSync,600);else gc.status='reauth';if(location.protocol!=='file:')loadGIS().catch(()=>{})}
+if(gcOn()){if(gcCanSync())setTimeout(gcSync,600);else gc.status='reauth';if(location.protocol!=='file:')loadGIS().catch(()=>{})}
 setTimeout(checkNotifications,1500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();checkNotifications();if(gcOn()&&Date.now()-(S.gcal.lastSync||0)>(SY.enabled?15000:60000))gcSync()}});
 </script>

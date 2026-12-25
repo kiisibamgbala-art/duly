@@ -1,0 +1,8 @@
+name = "duly-auth"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://kiisibamgbala-art.github.io,http://localhost:8000"
+# CLIENT_SECRET and ENC_KEY are secrets: set with `npx wrangler secret put NAME`. Never put them here.
